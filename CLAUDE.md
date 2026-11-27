@@ -1,0 +1,55 @@
+# audit-fix
+
+A GitHub App that runs on a Cloudflare Worker (Hono, TypeScript). It keeps repos' lockfiles free of known vulnerabilities by generating a self-contained audit-fix pipeline for each repo, brokering short-lived tokens to it, opening and merging the resulting PRs, and keeping the pipeline file itself up to date through PRs that are never auto-merged. The fix itself always runs in GitHub Actions, never in the Worker.
+
+## Commands
+
+| Command                           | What it does                                                                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------- |
+| `bun test`                        | Every unit, handler, flow and contract test. No network, no secrets. Run this constantly. |
+| `bun run typecheck`               | `tsc --noEmit`                                                                            |
+| `bun run lint`                    | ESLint, with warnings treated as failures                                                 |
+| `bun run lint:workflows`          | actionlint over the workflow files, run through `mise exec`                               |
+| `bun run format` / `format:check` | Prettier                                                                                  |
+| `bun run check`                   | typecheck, lint, workflow lint, format check, tests. The same checks CI runs, in one go.  |
+
+Tools are pinned with mise (`mise.toml`, `mise.lock`). CI sets up bun with `oven-sh/setup-bun` and uses mise only to install actionlint.
+
+## How the code is organised
+
+Code is grouped by the task it solves, not by file type. Each directory under `src/` holds its own logic, its own ports (interfaces), its own fakes and its own tests.
+
+- `config/`: zod schema for the Worker's env bindings.
+- `platform/`: injectable basics every task needs (`Clock`, `Logger`, `Scheduler`) with a real implementation and a test double each.
+- `github/`: the `AppGitHub` and `InstallationGitHub` ports, the real `fetch` client, `FakeGitHub` (a stateful in-memory GitHub), a fake HTTP server over it, and the contract suite that keeps the fake honest.
+- `webhooks/`: signed-webhook test helper (the production verification arrives with the webhook route).
+- `broker/`: OIDC test issuer (`mint-oidc.ts`) for now.
+- `testing/app-harness.ts`: wires every fake into a real app. The front door for integration tests.
+- `app.ts` builds the Hono app from injected dependencies. `worker.ts` only wires real adapters and must stay trivial.
+
+## Architecture rules
+
+- **Gather, decide, act.** Handlers read the world through ports into plain data, pass it to a pure `decide-*` function that returns an action (or a `skip` with a reason), then act through ports. Put the exhaustive tests on the decide step.
+- **Ports are REST-shaped**, one method per thing asked of GitHub, so real logic lives in handlers and not in an adapter that a fake would bypass.
+- **Everything under `src/` runs on workerd.** No `node:*` imports, no `Bun`, `process` or `Buffer` in production code (lint enforces it). Test support files (`*.test.ts`, `fake-*.ts`, `contract.ts`, `testing/`) are exempt.
+- **Pure decision modules** (`decide-*.ts`, `check-claims.ts`, `choose-merge-method.ts`, the workflow renderer and normaliser) may import types from ports but never values (lint enforces it).
+- **`package-managers/` imports nothing outside its own directory** and uses no packages (lint enforces it). Package manager ids and lockfile names appear as string literals only inside that directory.
+- **Validate at every boundary with zod**: config, webhook payloads, GitHub responses, OIDC claims.
+- **Never log tokens.** Loggers redact sensitive-looking keys, but do not rely on it.
+
+## Testing
+
+- Every `*.test.ts` has exactly one top-level `describe` wrapping everything, including hooks and shared `let`s. Module level holds only imports and plain helpers. `src/conventions.test.ts` enforces it.
+- The `InstallationGitHub` contract suite (`github/contract.ts`) runs against the fake directly and against the real client over the fake server. When you change GitHub behaviour, change the contract first, then make the fake and the client satisfy it.
+- Assert on outcomes (state in `FakeGitHub`, `skip` reasons, log entries), not on call counts, unless call order is the behaviour.
+- Every handler gets a redelivery test: the same delivery twice leaves the same end state as once.
+- No sleeping, no wall clock (`FakeClock`), no real randomness.
+
+## Code style (enforced by lint)
+
+- Arrow functions bound to a `const`, never `function` declarations.
+- Do not nest a call inside another call's arguments; assign it to a well-named variable first (applies to `await` too, and to `expect(...)`).
+- Braces on every `if`/`else`.
+- camelCase for constants, never SHOUTY_SNAKE_CASE.
+- Order top-level declarations: exported types and consts, non-exported consts, exported functions, then private helpers.
+- Never use em dashes, in code comments or anywhere else.

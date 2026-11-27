@@ -1,0 +1,5 @@
+_scratch
+node_modules
+.wrangler
+bun.lock
+mise.lock
