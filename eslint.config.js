@@ -9,7 +9,8 @@ const testSupportFiles = [
   "src/**/*.test.ts",
   "src/**/fake-*.ts",
   "src/**/contract.ts",
-  "src/testing/**/*.ts"
+  "src/testing/**/*.ts",
+  "src/**/run-workflow-steps.ts"
 ];
 
 export default defineConfig([
@@ -26,7 +27,7 @@ export default defineConfig([
         {
           patterns: [
             {
-              group: ["node:*", "bun", "bun:*"],
+              regex: "^(node:.*|bun|bun:.*)$",
               message:
                 "src/ runs on workerd. Use Web-standard APIs, or move this into a test support file."
             }
@@ -75,7 +76,8 @@ export default defineConfig([
       "src/**/check-claims.ts",
       "src/**/choose-merge-method.ts",
       "src/workflow/render-workflow.ts",
-      "src/workflow/normalise-workflow.ts"
+      "src/workflow/normalise-workflow.ts",
+      "src/workflow/emit-yaml.ts"
     ],
     ignores: ["src/**/*.test.ts"],
     rules: {

@@ -11,6 +11,8 @@ A GitHub App that runs on a Cloudflare Worker (Hono, TypeScript). It keeps repos
 | `bun run lint`                    | ESLint, with warnings treated as failures                                                 |
 | `bun run lint:workflows`          | actionlint over the workflow files, run through `mise exec`                               |
 | `bun run format` / `format:check` | Prettier                                                                                  |
+| `bun run test:integration`        | `INTEGRATION=1 bun test`: also runs the suites that need a network and the real tools     |
+| `bun run render`                  | Prints the pipeline the Worker would generate: `bun run render --managers bun,npm`        |
 | `bun run check`                   | typecheck, lint, workflow lint, format check, tests. The same checks CI runs, in one go.  |
 
 Tools are pinned with mise (`mise.toml`, `mise.lock`). CI sets up bun with `oven-sh/setup-bun` and uses mise only to install actionlint.
@@ -22,6 +24,8 @@ Code is grouped by the task it solves, not by file type. Each directory under `s
 - `config/`: zod schema for the Worker's env bindings.
 - `platform/`: injectable basics every task needs (`Clock`, `Logger`, `Scheduler`) with a real implementation and a test double each.
 - `github/`: the `AppGitHub` and `InstallationGitHub` ports, the real `fetch` client, `FakeGitHub` (a stateful in-memory GitHub), a fake HTTP server over it, and the contract suite that keeps the fake honest.
+- `package-managers/`: the `PackageManager` interface, the registry (the only list of supported managers) and one file per manager (bun, npm). Dependency-free.
+- `workflow/`: generates a repo's pipeline (`render-workflow.ts`, built on `emit-yaml.ts`), pins third-party actions (`pins.ts`), staggers schedules (`cron.ts`), decides what counts as drift (`normalise-workflow.ts`), and has a harness that runs a generated job's steps for real (`run-workflow-steps.ts`). `goldens/` holds the expected output.
 - `webhooks/`: signed-webhook test helper (the production verification arrives with the webhook route).
 - `broker/`: OIDC test issuer (`mint-oidc.ts`) for now.
 - `testing/app-harness.ts`: wires every fake into a real app. The front door for integration tests.
@@ -33,6 +37,7 @@ Code is grouped by the task it solves, not by file type. Each directory under `s
 - **Ports are REST-shaped**, one method per thing asked of GitHub, so real logic lives in handlers and not in an adapter that a fake would bypass.
 - **Everything under `src/` runs on workerd.** No `node:*` imports, no `Bun`, `process` or `Buffer` in production code (lint enforces it). Test support files (`*.test.ts`, `fake-*.ts`, `contract.ts`, `testing/`) are exempt.
 - **Pure decision modules** (`decide-*.ts`, `check-claims.ts`, `choose-merge-method.ts`, the workflow renderer and normaliser) may import types from ports but never values (lint enforces it).
+- **The pipeline is generated, never hand-written per repo.** All per-manager decisions happen in the generator, so the YAML is linear. Changing generated output means updating `workflow/goldens/` (`UPDATE_GOLDENS=1 bun test src/workflow/render-workflow.test.ts`) and reading the diff, because that diff is what every repo's sync PR will contain. The job that can request a token (`*-propose`) must never run repo code; a test enforces it.
 - **`package-managers/` imports nothing outside its own directory** and uses no packages (lint enforces it). Package manager ids and lockfile names appear as string literals only inside that directory.
 - **Validate at every boundary with zod**: config, webhook payloads, GitHub responses, OIDC claims.
 - **Never log tokens.** Loggers redact sensitive-looking keys, but do not rely on it.

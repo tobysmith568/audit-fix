@@ -8,14 +8,17 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "lint:workflows": "mise exec -- actionlint",
+    "lint:workflows": "mise exec -- actionlint .github/workflows/*.yml src/workflow/goldens/*.yml",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "bun run typecheck && bun run lint && bun run lint:workflows && bun run format:check && bun test"
+    "check": "bun run typecheck && bun run lint && bun run lint:workflows && bun run format:check && bun test",
+    "render": "bun scripts/render.ts",
+    "test:integration": "INTEGRATION=1 bun test"
   },
   "dependencies": {
     "hono": "^4.13.23",
     "jose": "^6.2.18",
+    "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
