@@ -24,7 +24,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tobysmith568/eslint-config": "^3.2.0",
+    "@tobysmith568/eslint-config": "^4.0.0",
     "@tobysmith568/prettier-config": "^2.2.1",
     "@types/bun": "^1.4.5",
     "eslint": "^10.16.0",

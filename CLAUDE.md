@@ -62,11 +62,11 @@ Code is grouped by the task it solves, not by file type. Each directory under `s
 - Every handler gets a redelivery test: the same delivery twice leaves the same end state as once.
 - No sleeping, no wall clock (`FakeClock`), no real randomness.
 
-## Code style (enforced by lint)
+## Code style
 
-- Arrow functions bound to a `const`, never `function` declarations.
-- Do not nest a call inside another call's arguments; assign it to a well-named variable first (applies to `await` too, and to `expect(...)`).
-- Braces on every `if`/`else`.
-- camelCase for constants, never SHOUTY_SNAKE_CASE.
+- Arrow functions bound to a `const`, never `function` declarations (lint enforces it).
+- Do not nest a call inside another call's arguments; assign it to a well-named variable first. This applies to `await` too, and to `expect(...)` (lint enforces it).
+- Braces on every `if`/`else` (lint enforces it).
+- camelCase for constants, never SHOUTY_SNAKE_CASE (lint enforces it).
 - Order top-level declarations: exported types and consts, non-exported consts, exported functions, then private helpers.
 - Never use em dashes, in code comments or anywhere else.

@@ -107,39 +107,5 @@ export default defineConfig([
 
   { files: ["**/*.test.ts"], extends: [test] },
   { files: ["scripts/**/*.ts", "eslint.config.js"], extends: [node] },
-  prettier,
-
-  // House code style. These come after the Prettier config because it would otherwise switch `curly` off.
-  {
-    files: ["**/*.ts", "eslint.config.js"],
-    rules: {
-      // Arrow functions bound to a const, never `function` declarations.
-      "func-style": ["error", "expression"],
-      // Always braces around if/else bodies.
-      curly: ["error", "all"],
-      // No SHOUTY_SNAKE_CASE for constants.
-      "@typescript-eslint/naming-convention": [
-        "error",
-        {
-          selector: "variable",
-          modifiers: ["const"],
-          format: ["camelCase", "PascalCase"],
-          leadingUnderscore: "allow"
-        }
-      ],
-      // Name an intermediate value instead of nesting a call inside another call's arguments.
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: ":matches(CallExpression, NewExpression) > CallExpression.arguments",
-          message: "Assign the inner call's result to a well-named variable first."
-        },
-        {
-          selector:
-            ":matches(CallExpression, NewExpression) > AwaitExpression.arguments > CallExpression",
-          message: "Assign the awaited result to a well-named variable first."
-        }
-      ]
-    }
-  }
+  prettier
 ]);
