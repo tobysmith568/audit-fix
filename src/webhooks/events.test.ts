@@ -2,10 +2,14 @@ import { describe, expect, it } from "bun:test";
 import {
   checkRunEvent,
   checkSuiteEvent,
+  installationEvent,
+  installationRepositoriesEvent,
   pushEvent,
   statusEvent,
   type CheckRunOptions,
   type CheckSuiteOptions,
+  type InstallationOptions,
+  type InstallationRepositoriesOptions,
   type PushOptions,
   type StatusOptions
 } from "./event-builders";
@@ -40,10 +44,44 @@ describe("parseWebhook", () => {
         branch: "chore/audit-fix/bun",
         deleted: false,
         sha,
+        defaultBranch: "main",
+        changes: { added: [], removed: [], modified: [], incomplete: false },
         senderLogin: "audit-fix-test[bot]",
         senderIsBot: true,
         installationId: 1001
       });
+    });
+
+    it("reports the repo's default branch", () => {
+      const parsed = push({ defaultBranch: "trunk" });
+
+      expect(parsed).toMatchObject({ defaultBranch: "trunk" });
+    });
+
+    it("gathers the files touched across every pushed commit", () => {
+      const parsed = push({
+        commits: [
+          { added: ["a.txt"], modified: ["b.txt"] },
+          { removed: ["c.txt"], modified: ["d.txt"] }
+        ]
+      });
+
+      expect(parsed).toMatchObject({
+        changes: {
+          added: ["a.txt"],
+          removed: ["c.txt"],
+          modified: ["b.txt", "d.txt"],
+          incomplete: false
+        }
+      });
+    });
+
+    it("says the changes may be incomplete when the commit list is as long as GitHub lists", () => {
+      const commits = Array.from({ length: 20 }, () => ({ modified: ["x"] }));
+
+      const parsed = push({ commits });
+
+      expect(parsed).toMatchObject({ kind: "push", changes: { incomplete: true } });
     });
 
     it("keeps the slashes in a branch name", () => {
@@ -209,19 +247,89 @@ describe("parseWebhook", () => {
     });
   });
 
-  describe("anything else", () => {
-    it.each(["ping", "pull_request", "installation", "issues", ""])(
-      "ignores the %p event",
-      eventName => {
-        const payload = pushEvent();
-        const parsed = parseWebhook(eventName, payload);
+  describe("installation", () => {
+    const installation = (options?: InstallationOptions) => {
+      const payload = installationEvent(options);
+      return parseWebhook("installation", payload);
+    };
+    const repositories = (options?: InstallationRepositoriesOptions) => {
+      const payload = installationRepositoriesEvent(options);
+      return parseWebhook("installation_repositories", payload);
+    };
 
-        expect(parsed).toEqual({
-          kind: "ignored",
-          reason: `the ${eventName} event is not one we act on`
-        });
-      }
-    );
+    it("names the repos a new installation covers", () => {
+      const parsed = installation({ repositories: ["me/a", "me/b"] });
+
+      expect(parsed).toEqual({
+        kind: "installation",
+        installationId: 1001,
+        repos: ["me/a", "me/b"],
+        wholeInstallation: false
+      });
+    });
+
+    it("covers the whole installation when the event names no repos", () => {
+      const parsed = installation({});
+
+      expect(parsed).toEqual({
+        kind: "installation",
+        installationId: 1001,
+        repos: [],
+        wholeInstallation: true
+      });
+    });
+
+    it.each(["unsuspend", "new_permissions_accepted"])("looks at everything on %s", action => {
+      const parsed = installation({ action, repositories: ["me/a"] });
+
+      expect(parsed).toMatchObject({ kind: "installation", wholeInstallation: false });
+    });
+
+    it.each(["deleted", "suspend"])("ignores an installation that was %s", action => {
+      const parsed = installation({ action });
+
+      expect(parsed).toEqual({ kind: "ignored", reason: `the installation was ${action}` });
+    });
+
+    it("names the repos that were added to an installation", () => {
+      const parsed = repositories({ added: ["me/new"], installationId: 7 });
+
+      expect(parsed).toEqual({
+        kind: "installation",
+        installationId: 7,
+        repos: ["me/new"],
+        wholeInstallation: false
+      });
+    });
+
+    it.each([
+      ["repositories were removed", { action: "removed", added: [] }],
+      ["added with nothing listed", { action: "added", added: [] }]
+    ])("ignores an update where %s", (_name, options) => {
+      const parsed = repositories(options);
+
+      expect(parsed.kind).toBe("ignored");
+    });
+
+    it("is invalid without the installation's ID", () => {
+      const payload = { ...installationEvent({}), installation: {} };
+
+      const parsed = parseWebhook("installation", payload);
+
+      expect(parsed.kind).toBe("invalid");
+    });
+  });
+
+  describe("anything else", () => {
+    it.each(["ping", "pull_request", "issues", ""])("ignores the %p event", eventName => {
+      const payload = pushEvent();
+      const parsed = parseWebhook(eventName, payload);
+
+      expect(parsed).toEqual({
+        kind: "ignored",
+        reason: `the ${eventName} event is not one we act on`
+      });
+    });
 
     it.each([[null], [undefined], ["text"], [5], [[]], [{}]])(
       "is invalid, and does not throw, for the payload %p",

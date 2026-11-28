@@ -1,7 +1,12 @@
 import type { Config } from "../config/config";
 import type { Logger } from "../platform/logger";
 import type { Scheduler } from "../platform/scheduler";
-import { parseWebhook, type CheckActivity, type PushActivity } from "./events";
+import {
+  parseWebhook,
+  type CheckActivity,
+  type InstallationActivity,
+  type PushActivity
+} from "./events";
 import { verifyWebhookSignature } from "./verify-signature";
 
 /**
@@ -16,6 +21,7 @@ export interface WebhookDeps {
   scheduler: Scheduler;
   onPush(push: PushActivity): Promise<void>;
   onChecks(activity: CheckActivity): Promise<void>;
+  onInstallation(activity: InstallationActivity): Promise<void>;
 }
 
 export const handleWebhookRequest = async (
@@ -69,6 +75,11 @@ export const handleWebhookRequest = async (
     }
     case "checks": {
       const work = finish(logger, () => deps.onChecks(parsed));
+      deps.scheduler.defer(work);
+      return accepted("queued");
+    }
+    case "installation": {
+      const work = finish(logger, () => deps.onInstallation(parsed));
       deps.scheduler.defer(work);
       return accepted("queued");
     }

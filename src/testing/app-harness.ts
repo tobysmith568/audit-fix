@@ -8,6 +8,10 @@ import { FakeGitHub } from "../github/fake-github";
 import { FakeClock } from "../platform/fake-clock";
 import { ImmediateScheduler } from "../platform/immediate-scheduler";
 import { MemoryLogger } from "../platform/memory-logger";
+import { MemoryWorkQueue } from "../platform/memory-work-queue";
+import type { SyncJob } from "../sync/jobs";
+import { runSweep } from "../sync/sweep";
+import { runSyncJob } from "../sync/sync-jobs";
 import { signedWebhook } from "../webhooks/signed-webhook";
 
 /**
@@ -25,12 +29,18 @@ export interface AppHarness {
   readonly clock: FakeClock;
   readonly scheduler: ImmediateScheduler;
   readonly oidc: OidcTestIssuer;
+  /** Work the app has queued for later. Nothing runs until `runQueue` is called. */
+  readonly queue: MemoryWorkQueue<SyncJob>;
   /** Sends a GET (or the given init) to a path on the app's public URL. */
   request(path: string, init?: RequestInit): Promise<Response>;
   /** Sends a prepared request, for example from signedWebhook. */
   send(request: Request): Promise<Response>;
   /** Sends a correctly signed webhook delivery to /webhook. A new delivery ID is used unless one is given. */
   deliver(event: string, payload: unknown, deliveryId?: string): Promise<Response>;
+  /** Runs the scheduled sweep, as the cron trigger would. */
+  sweep(): Promise<void>;
+  /** Runs queued jobs, and any that they queue in turn, until none remain. Returns how many ran. */
+  runQueue(): Promise<number>;
   /** Waits for all work deferred through the scheduler, rethrowing any failure. */
   drain(): Promise<void>;
 }
@@ -47,6 +57,7 @@ export const createAppHarness = async (
   const config = loadConfig(env);
   const oidc = await createOidcTestIssuer({ clock, audience: config.publicUrl });
   let deliveries = 0;
+  const queue = new MemoryWorkQueue<SyncJob>();
   const verifier = createJoseOidcVerifier({
     keys: oidc.keySet,
     audience: config.publicUrl,
@@ -59,8 +70,16 @@ export const createAppHarness = async (
     scheduler,
     oidc: verifier,
     appGitHub: github,
-    installationGitHub: () => github
+    installationGitHub: () => github,
+    syncQueue: queue
   });
+  const jobDeps = {
+    config,
+    logger,
+    appGitHub: github,
+    installationGitHub: () => github,
+    queue
+  };
 
   return {
     app,
@@ -71,6 +90,18 @@ export const createAppHarness = async (
     clock,
     scheduler,
     oidc,
+    queue,
+    sweep: () => runSweep(jobDeps),
+    runQueue: async () => {
+      let ran = 0;
+      while (queue.pending > 0) {
+        for (const job of queue.take()) {
+          await runSyncJob(job, jobDeps);
+          ran += 1;
+        }
+      }
+      return ran;
+    },
     request: async (path, init) => app.request(`${config.publicUrl}${path}`, init),
     send: async request => app.request(request),
     deliver: async (event, payload, deliveryId) => {

@@ -11,6 +11,8 @@ describe("opening pull requests", () => {
     branch: "chore/audit-fix/bun",
     deleted: false,
     sha: "a".repeat(40),
+    defaultBranch: "main",
+    changes: { added: [], removed: [], modified: [], incomplete: false },
     senderLogin: botLogin,
     senderIsBot: true,
     installationId: 1001,

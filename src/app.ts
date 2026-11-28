@@ -7,7 +7,11 @@ import { handleChecks } from "./merge/merge-handler";
 import { handlePush } from "./open-pr/open-pr-handler";
 import type { Clock } from "./platform/clock";
 import type { Logger } from "./platform/logger";
+import { runAll } from "./platform/run-all";
 import type { Scheduler } from "./platform/scheduler";
+import type { WorkQueue } from "./platform/work-queue";
+import type { SyncJob } from "./sync/jobs";
+import { handleInstallation, handleSyncPush } from "./sync/sync-webhooks";
 import { handleWebhookRequest } from "./webhooks/route";
 
 /** Everything the app needs from the outside world. Tests pass fakes; worker.ts passes the real thing. */
@@ -20,6 +24,8 @@ export interface AppDeps {
   appGitHub: AppGitHub;
   /** Builds a client that acts with the given installation token. */
   installationGitHub: (token: string) => InstallationGitHub;
+  /** Where work for later invocations goes: the sweep's fan-out and the syncs that webhooks ask for. */
+  syncQueue: WorkQueue<SyncJob>;
 }
 
 export const createApp = (deps: AppDeps): Hono => {
@@ -36,8 +42,14 @@ export const createApp = (deps: AppDeps): Hono => {
       config: deps.config,
       logger: deps.logger,
       scheduler: deps.scheduler,
-      onPush: push => handlePush(push, deps),
-      onChecks: activity => handleChecks(activity, deps)
+      // A push can mean two unrelated things (a pull request to open, a pipeline to look at), so both run.
+      onPush: push =>
+        runAll([
+          () => handlePush(push, deps),
+          () => handleSyncPush(push, { ...deps, queue: deps.syncQueue })
+        ]),
+      onChecks: activity => handleChecks(activity, deps),
+      onInstallation: activity => handleInstallation(activity, { ...deps, queue: deps.syncQueue })
     })
   );
 

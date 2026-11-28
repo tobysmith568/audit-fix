@@ -222,6 +222,11 @@ export const createInstallationGitHub = (
       await http.requestVoid("PATCH", target, { body: { state: "closed" } });
     },
 
+    updatePullRequestTitle: async (repo, number, title) => {
+      const target = `${repoPath(repo)}/pulls/${number}`;
+      await http.requestVoid("PATCH", target, { body: { title } });
+    },
+
     findPullRequests: async (repo, query) => {
       const params: Record<string, string | number> = { state: query.state, per_page: pageSize };
       if (query.head !== undefined) {

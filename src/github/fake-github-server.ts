@@ -266,6 +266,10 @@ const routes: Route[] = [
     handle: async ({ github, repo, params, body }) => {
       const fields = await body();
       const number = Number(params[0]);
+      const title = optionalString(fields, "title");
+      if (title !== undefined) {
+        await github.updatePullRequestTitle(repo, number, title);
+      }
       if (optionalString(fields, "state") === "closed") {
         await github.closePullRequest(repo, number);
       }
@@ -359,6 +363,10 @@ const handle = async (request: Request, context: ServerContext): Promise<Respons
     return json(401, { message: "Bad credentials" });
   }
 
+  if (url.pathname === "/installation/repositories" && request.method === "GET") {
+    return listAccessibleRepos(request, url, context, issued?.installationId);
+  }
+
   const target = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/.exec(url.pathname);
   if (!target) {
     return json(404, { message: "Not Found" });
@@ -366,8 +374,8 @@ const handle = async (request: Request, context: ServerContext): Promise<Respons
   const owner = decodeURIComponent(target[1] ?? "");
   const name = decodeURIComponent(target[2] ?? "");
   const repo: RepoRef = `${owner}/${name}`;
-  // A token minted for some repos is useless on any other, as on GitHub.
-  if (issued && !issued.repositories.includes(name)) {
+  // A token minted for some repos is useless on any other, as on GitHub. One minted for none by name covers all.
+  if (issued && issued.repositories.length > 0 && !issued.repositories.includes(name)) {
     return json(404, { message: "Not Found" });
   }
   const rest = target[3] ?? "";
@@ -407,6 +415,38 @@ const isAppRoute = (pathname: string): boolean => {
   );
 };
 
+/** What an installation token can see: the repos of its installation, narrowed to those it was minted for. */
+const listAccessibleRepos = async (
+  request: Request,
+  url: URL,
+  context: ServerContext,
+  installationId: number | undefined
+): Promise<Response> => {
+  if (installationId === undefined) {
+    return json(403, { message: "Resource not accessible by personal access token" });
+  }
+  try {
+    const repos = await context.github.listInstallationRepos(installationId);
+    const issued = context.github.issuedTokens.find(
+      candidate => `Bearer ${candidate.token}` === request.headers.get("authorization")
+    );
+    const scope = issued?.repositories ?? [];
+    const visible = repos.filter(
+      repo => scope.length === 0 || scope.includes(repo.split("/")[1] ?? "")
+    );
+    const items = visible.map(full_name => ({ full_name }));
+    return paginateRequest(url, context.maxPageSize, items, page => ({
+      total_count: items.length,
+      repositories: page
+    }));
+  } catch (error) {
+    if (error instanceof GitHubError) {
+      return json(error.status, { message: error.message });
+    }
+    throw error;
+  }
+};
+
 /** The longest a JWT may live, which GitHub enforces. */
 const maxJwtLifetimeSeconds = 10 * 60;
 
@@ -424,6 +464,15 @@ const handleAppRoute = async (
     if (request.method === "GET" && url.pathname === "/app") {
       const identity = await context.github.getApp();
       return json(200, { slug: identity.slug });
+    }
+
+    if (request.method === "GET" && url.pathname === "/app/installations") {
+      const installations = await context.github.listInstallations();
+      const items = installations.map(item => ({
+        id: item.installationId,
+        account: { login: item.account }
+      }));
+      return paginateRequest(url, context.maxPageSize, items, page => page);
     }
 
     const installation = /^\/repos\/([^/]+)\/([^/]+)\/installation$/.exec(url.pathname);
@@ -521,17 +570,26 @@ const json = (status: number, body: unknown, headers?: Headers): Response => {
 
 /** Mirrors GitHub: `per_page` and `page` parameters, and a Link header pointing at the next page. */
 const paginate = <T>(call: Call, items: T[], wrap: (page: T[]) => unknown): Response => {
-  const rawPerPage = call.url.searchParams.get("per_page");
-  const rawPage = call.url.searchParams.get("page");
+  return paginateRequest(call.url, call.maxPageSize, items, wrap);
+};
+
+const paginateRequest = <T>(
+  requestUrl: URL,
+  maxPageSize: number,
+  items: T[],
+  wrap: (page: T[]) => unknown
+): Response => {
+  const rawPerPage = requestUrl.searchParams.get("per_page");
+  const rawPage = requestUrl.searchParams.get("page");
   const requested = Number(rawPerPage ?? 30);
-  const perPage = Math.min(requested, call.maxPageSize);
+  const perPage = Math.min(requested, maxPageSize);
   const page = Number(rawPage ?? 1);
   const start = (page - 1) * perPage;
   const slice = items.slice(start, start + perPage);
 
   const headers = new Headers();
   if (start + perPage < items.length) {
-    const next = new URL(call.url);
+    const next = new URL(requestUrl);
     const perPageText = String(perPage);
     const nextPageText = String(page + 1);
     next.searchParams.set("per_page", perPageText);

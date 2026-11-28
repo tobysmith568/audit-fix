@@ -4,6 +4,7 @@ import {
   splitRepo,
   type AppGitHub,
   type AppIdentity,
+  type AppInstallation,
   type CheckRun,
   type CombinedStatus,
   type Commit,
@@ -349,14 +350,15 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
 
   createInstallationToken(
     installationId: number,
-    input: { repositories: string[]; permissions: Record<string, "read" | "write"> }
+    input: { repositories?: string[]; permissions: Record<string, "read" | "write"> }
   ): Promise<InstallationToken> {
     return this.run("createInstallationToken", [installationId, input], () => {
       const installation = this.installations.find(candidate => candidate.id === installationId);
       if (!installation) {
         throw new GitHubError(404, "Not Found");
       }
-      for (const name of input.repositories) {
+      const requested = input.repositories ?? [];
+      for (const name of requested) {
         const repo: RepoRef = `${installation.account}/${name}`;
         if (!this.repos.has(repo) || (installation.repos && !installation.repos.has(repo))) {
           throw new GitHubError(422, `Repository ${name} is not accessible to this installation`);
@@ -368,11 +370,33 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
       this.issuedTokens.push({
         installationId,
         token,
-        repositories: [...input.repositories],
+        repositories: [...requested],
         permissions: { ...input.permissions },
         expiresAt
       });
       return { token, expiresAt };
+    });
+  }
+
+  listInstallations(): Promise<AppInstallation[]> {
+    return this.run("listInstallations", [], () => {
+      return this.installations.map(installation => ({
+        installationId: installation.id,
+        account: installation.account
+      }));
+    });
+  }
+
+  listInstallationRepos(installationId: number): Promise<RepoRef[]> {
+    return this.run("listInstallationRepos", [installationId], () => {
+      const installation = this.installations.find(candidate => candidate.id === installationId);
+      if (!installation) {
+        throw new GitHubError(404, "Not Found");
+      }
+      return [...this.repos.keys()].filter(repo => {
+        const covered = installation.repos === undefined || installation.repos.has(repo);
+        return covered && splitRepo(repo).owner.toLowerCase() === installation.account;
+      });
     });
   }
 
@@ -574,6 +598,14 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
       if (!pr.merged) {
         pr.state = "closed";
       }
+    });
+  }
+
+  updatePullRequestTitle(repo: RepoRef, number: number, title: string): Promise<void> {
+    return this.run("updatePullRequestTitle", [repo, number, title], () => {
+      const state = this.requireRepo(repo);
+      const pr = this.requirePullRequest(state, number);
+      pr.title = title;
     });
   }
 

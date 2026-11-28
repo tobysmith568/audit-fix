@@ -20,7 +20,7 @@ In your account or organisation settings, go to Developer settings, then GitHub 
   - Checks: Read-only
   - Commit statuses: Read-only
   - Metadata: Read-only (always on)
-- **Subscribe to events**: Push, Check suite, Check run and Status. They only appear once the permissions above are set. The Worker uses Push to open a pull request for a branch the pipeline pushed, and the other three to merge it once everything is green. Any other event is acknowledged and ignored.
+- **Subscribe to events**: Push, Check suite, Check run and Status. They only appear once the permissions above are set. The Worker uses Push to open a pull request for a branch the pipeline pushed (and to notice when a lockfile is added or removed), and the other three to merge it once everything is green. Any other event is acknowledged and ignored. The Installation and Installation repositories events are sent to every GitHub App whether or not it subscribes, and the Worker uses them to look at repos as soon as the app is installed on them.
 - **Where can this app be installed**: Only on this account.
 
 After creating it:
@@ -57,6 +57,14 @@ bunx wrangler secret put WEBHOOK_SECRET
 `WEBHOOK_SECRET` is any random string of at least 16 characters. Enter the same value in the app's webhook settings when you configure the webhook.
 
 ## 3. Deploy
+
+The Worker hands work to a queue (see "How the work is shared out" below), and a deploy fails if the queue named in [wrangler.jsonc](../wrangler.jsonc) does not exist, so create it first. This is included in Cloudflare's free plan.
+
+```sh
+bunx wrangler queues create audit-fix-sync
+```
+
+Then:
 
 ```sh
 bun install
@@ -148,3 +156,34 @@ Because the branch is pushed with the app's token (not the workflow's own), GitH
 3. The pull request is merged and its branch deleted.
 
 If a pull request is opened but never merged, `bunx wrangler tail` shows an entry for each event with `not merged` and the reason, for example that a check had not finished yet, or that the repo's branch protection refused it. Closing the pull request yourself is always allowed: the next run of the pipeline opens a fresh one.
+
+## 5. Keeping every repo's pipeline up to date
+
+The Worker also generates the pipeline file itself. When a repo has a lockfile that audit-fix supports and no `.github/workflows/audit-fix.yml`, it opens a pull request that adds one. When the file no longer matches what it would generate, it opens a pull request that restores it. When the last supported lockfile goes, it opens a pull request that removes it. **It never merges these.** Closing one declines it, and the same version is never proposed again.
+
+If a newer proposal replaces an older one that is still open (the repo's lockfiles changed again), the older one is closed with a comment and its title is marked `[Superseded]`, so it is never mistaken for one you declined.
+
+What counts as a change is what the pipeline does. Reformatting the file, adding or removing comments, reordering keys, and a dependency bot bumping the versions that actions are pinned to are all ignored. A command, a permission, the schedule, a job, or which lockfiles it covers are not.
+
+It looks at a repo when:
+
+- a push to the default branch adds or removes a lockfile at the repo root, or touches the pipeline file (a lockfile that is only modified does not count, because every merged audit-fix pull request does that);
+- the app is installed on an account, or given more repos;
+- once a day, for every repo of every installation. This is how a new version of the Worker reaches repos that no event has touched, and how repos that were already installed get onboarded.
+
+### How the work is shared out
+
+A Worker on Cloudflare's free plan may make 50 requests per invocation, and looking at a repo takes four or five, or around fifteen when it opens a pull request. So nothing looks at more than one repo at a time. The daily sweep queues one job per installation, that job queues one job per repo, and each repo's job runs in an invocation of its own. A failed job is retried up to three times, a minute apart.
+
+The queue is `audit-fix-sync` (change the name in `wrangler.jsonc` if you like, in both places), and the daily time is the `triggers.crons` entry. A sweep of a few dozen repos uses a few hundred of the free plan's 10,000 daily queue operations.
+
+### Try it
+
+With the throwaway repo from step 4:
+
+1. **Edit the pipeline by hand.** Change a command in `.github/workflows/audit-fix.yml` on the default branch and push. A pull request restoring it appears within a minute or so.
+2. **Reformat it, or bump an action's pin.** Nothing happens, and the Worker's logs say `the pipeline is up to date`.
+3. **Add a `package-lock.json`.** A pull request updates the pipeline to cover both.
+4. **Close one of those pull requests.** It stays closed, however often the repo is looked at.
+
+`bunx wrangler tail` shows each decision with its reason (`sync skipped`, `sync pull request opened`).

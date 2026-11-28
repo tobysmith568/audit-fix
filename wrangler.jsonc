@@ -24,6 +24,18 @@
     // This Worker's own URL, for example https://audit-fix.your-subdomain.workers.dev (no trailing slash).
     // It is known only after your first deploy: deploy, put the URL here, commit, then deploy again.
     "PUBLIC_URL": "https://audit-fix.tobysmith568.workers.dev"
+  },
+
+  // Once a day, every installation is looked at, so that a new version of this Worker reaches repos that no
+  // event has touched and repos that were already installed get onboarded. Any time will do.
+  "triggers": { "crons": ["41 3 * * *"] },
+
+  // Looking at a repo costs requests, and a Worker may make only 50 per invocation on the free plan. So the
+  // sweep and the webhooks queue one job per repo, and each job is handled in an invocation of its own.
+  // The queue must exist before the first deploy: `bunx wrangler queues create audit-fix-sync`.
+  "queues": {
+    "producers": [{ "queue": "audit-fix-sync", "binding": "SYNC_QUEUE" }],
+    "consumers": [{ "queue": "audit-fix-sync", "max_batch_size": 1, "max_retries": 3 }]
   }
 
   // Secrets are never written here. Set them with `wrangler secret put`:

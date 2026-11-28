@@ -15,8 +15,17 @@ export interface AppClientOptions {
   fetch?: FetchLike;
 }
 
+const pageSize = 100;
+
 const appSchema = z.object({ slug: z.string() });
 const installationSchema = z.object({ id: z.number() });
+const installationItem = z.object({
+  id: z.number(),
+  account: z.object({ login: z.string() }).nullable()
+});
+const installationsSchema = z.array(installationItem);
+const repoItem = z.object({ full_name: z.string() });
+const accessibleReposSchema = z.object({ repositories: z.array(repoItem) });
 const accessTokenSchema = z.object({ token: z.string(), expires_at: z.string() });
 
 /**
@@ -38,6 +47,15 @@ export const createAppGitHub = (options: AppClientOptions): AppGitHub => {
     }
   });
 
+  const mintToken = async (
+    installationId: number,
+    input: { repositories?: string[]; permissions: Record<string, "read" | "write"> }
+  ) => {
+    const target = `/app/installations/${installationId}/access_tokens`;
+    const body = { repositories: input.repositories, permissions: input.permissions };
+    return http.request("POST", target, accessTokenSchema, { body });
+  };
+
   return {
     getApp: async () => {
       const data = await http.request("GET", "/app", appSchema);
@@ -54,10 +72,42 @@ export const createAppGitHub = (options: AppClientOptions): AppGitHub => {
     },
 
     createInstallationToken: async (installationId, input) => {
-      const target = `/app/installations/${installationId}/access_tokens`;
-      const body = { repositories: input.repositories, permissions: input.permissions };
-      const data = await http.request("POST", target, accessTokenSchema, { body });
+      const data = await mintToken(installationId, input);
       return { token: data.token, expiresAt: data.expires_at };
+    },
+
+    listInstallations: async () => {
+      const query = { per_page: pageSize };
+      const items = await http.getPages(
+        "/app/installations",
+        query,
+        installationsSchema,
+        page => page
+      );
+      // An installation whose account is gone has nothing to sweep.
+      return items.flatMap(item =>
+        item.account === null ? [] : [{ installationId: item.id, account: item.account.login }]
+      );
+    },
+
+    listInstallationRepos: async installationId => {
+      // Which repos a token can see is a property of the token, so reading the list takes a token of the
+      // installation's own, minted for the whole installation and able to do nothing but read metadata.
+      const minted = await mintToken(installationId, { permissions: { metadata: "read" } });
+      const asInstallation = createHttp({
+        baseUrl: options.baseUrl,
+        fetch: options.fetch,
+        authorization: async () => `Bearer ${minted.token}`
+      });
+      const query = { per_page: pageSize };
+      const target = "/installation/repositories";
+      const repos = await asInstallation.getPages(
+        target,
+        query,
+        accessibleReposSchema,
+        page => page.repositories
+      );
+      return repos.map(repo => repo.full_name as RepoRef);
     }
   };
 };

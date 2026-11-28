@@ -20,3 +20,11 @@ export const packageManagerOfBranch = (branch: string): PackageManager | undefin
   const id = branch.slice(auditFixBranchPrefix.length);
   return findPackageManager(id);
 };
+
+/** Every pipeline sync branch starts with this. It is a different prefix from the audit-fix branches, not a child of it. */
+export const syncBranchPrefix = "chore/audit-fix-sync/";
+
+/** The branch for one version of the pipeline, named by a short hash of what it would contain. */
+export const syncBranch = (versionHash: string): string => {
+  return `${syncBranchPrefix}${versionHash}`;
+};

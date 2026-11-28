@@ -97,6 +97,92 @@ export const defineAppGitHubContract = (makeWorld: () => Promise<AppContractWorl
       });
     });
 
+    describe("listInstallations", () => {
+      it("is empty when the app is not installed anywhere", async () => {
+        const installations = await github.listInstallations();
+
+        expect(installations).toEqual([]);
+      });
+
+      it("lists every account the app is installed on", async () => {
+        const first = await seed.install("me");
+        const second = await seed.install("my-org");
+
+        const installations = await github.listInstallations();
+
+        const sorted = [...installations].sort((a, b) => a.installationId - b.installationId);
+        expect(sorted).toEqual([
+          { installationId: first, account: "me" },
+          { installationId: second, account: "my-org" }
+        ]);
+      });
+
+      it("lists them all, however many pages that takes", async () => {
+        const ids: number[] = [];
+        for (const account of ["a", "b", "c", "d", "e"]) {
+          const id = await seed.install(account);
+          ids.push(id);
+        }
+
+        const installations = await github.listInstallations();
+
+        const listed = installations.map(installation => installation.installationId).sort();
+        const expected = [...ids].sort();
+        expect(listed).toEqual(expected);
+      });
+    });
+
+    describe("listInstallationRepos", () => {
+      it("lists every repo of the account when the installation covers them all", async () => {
+        await seed.repo("me/a");
+        await seed.repo("me/b");
+        await seed.repo("someone/else");
+        const id = await seed.install("me");
+
+        const repos = await github.listInstallationRepos(id);
+
+        const sorted = [...repos].sort();
+        expect(sorted).toEqual(["me/a", "me/b"]);
+      });
+
+      it("lists only the selected repos when the installation is limited", async () => {
+        await seed.repo("me/included");
+        await seed.repo("me/excluded");
+        const id = await seed.install("me", { repos: ["me/included"] });
+
+        const repos = await github.listInstallationRepos(id);
+
+        expect(repos).toEqual(["me/included"]);
+      });
+
+      it("lists them all, however many pages that takes", async () => {
+        const names: RepoRef[] = ["me/a", "me/b", "me/c", "me/d", "me/e"];
+        for (const name of names) {
+          await seed.repo(name);
+        }
+        const id = await seed.install("me");
+
+        const repos = await github.listInstallationRepos(id);
+
+        const sorted = [...repos].sort();
+        expect(sorted).toEqual(names);
+      });
+
+      it("is empty for an account with no repos", async () => {
+        const id = await seed.install("me");
+
+        const repos = await github.listInstallationRepos(id);
+
+        expect(repos).toEqual([]);
+      });
+
+      it("refuses an unknown installation", async () => {
+        const attempt = github.listInstallationRepos(999_999);
+
+        await expect(attempt).rejects.toMatchObject({ name: "GitHubError", status: 404 });
+      });
+    });
+
     describe("createInstallationToken", () => {
       it("mints a token that expires in the future", async () => {
         await seed.repo("me/app");
@@ -122,6 +208,17 @@ export const defineAppGitHubContract = (makeWorld: () => Promise<AppContractWorl
         const second = await github.createInstallationToken(id, input);
 
         expect(first.token).not.toBe(second.token);
+      });
+
+      it("mints a token for the whole installation when no repos are named", async () => {
+        await seed.repo("me/app");
+        const id = await seed.install("me");
+
+        const issued = await github.createInstallationToken(id, {
+          permissions: { metadata: "read" }
+        });
+
+        expect(issued.token).not.toBe("");
       });
 
       it("refuses a repo the installation cannot reach", async () => {

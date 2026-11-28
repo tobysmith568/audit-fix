@@ -129,4 +129,144 @@ describe("worker", () => {
       expect(writes).toEqual([]);
     });
   });
+  describe("the cron trigger and the queue, through the real adapters", () => {
+    const stoppers: (() => Promise<void>)[] = [];
+
+    afterEach(async () => {
+      for (const stop of stoppers.splice(0)) {
+        await stop();
+      }
+    });
+
+    /** A queue producer binding that records what it is sent, as a Cloudflare Queue would receive it. */
+    const recordingQueue = () => {
+      const bodies: unknown[] = [];
+      const binding = {
+        send: async (message: unknown) => {
+          bodies.push(message);
+        },
+        sendBatch: async (messages: Iterable<{ body: unknown }>) => {
+          for (const message of messages) {
+            bodies.push(message.body);
+          }
+        }
+      };
+      return { binding, bodies };
+    };
+
+    const setUp = async (options: { withQueue?: boolean } = {}) => {
+      const key = await fakeAppKey();
+      const github = new FakeGitHub();
+      github.repo("me/app", { files: { "package.json": "{}", "bun.lock": "lock" } });
+      github.install("me");
+      const api = startFakeGitHubServer(github, { app: { id: "12345", publicKey: key.publicKey } });
+      stoppers.push(async () => {
+        await api.stop();
+      });
+      const queue = recordingQueue();
+      const base = await testEnv({ APP_PRIVATE_KEY: key.pkcs1Pem, GITHUB_API_URL: api.url });
+      const env: Record<string, unknown> =
+        options.withQueue === false ? base : { ...base, SYNC_QUEUE: queue.binding };
+      const waiting: Promise<unknown>[] = [];
+      const waitContext = {
+        waitUntil: (task: Promise<unknown>) => {
+          waiting.push(task);
+        }
+      };
+      const finish = async () => {
+        await Promise.all(waiting);
+      };
+      return { env, github, queue, waitContext, finish };
+    };
+
+    it("sweeps on the cron trigger, by queueing a job for each installation", async () => {
+      const { env, github, queue, waitContext, finish } = await setUp();
+      const [installation] = await github.listInstallations();
+
+      await worker.scheduled({}, env, waitContext);
+      await finish();
+
+      expect(queue.bodies).toEqual([
+        { kind: "sync-installation", installationId: installation?.installationId }
+      ]);
+    });
+
+    it("does the work of a queued repo, and acknowledges it, over real HTTP", async () => {
+      const { env, github, queue } = await setUp();
+      const [installation] = await github.listInstallations();
+      const acked: number[] = [];
+      const batch = {
+        messages: [
+          {
+            body: {
+              kind: "sync-repo",
+              repo: "me/app",
+              installationId: installation?.installationId
+            },
+            ack: () => acked.push(1),
+            retry: () => undefined
+          }
+        ],
+        retryAll: () => undefined
+      };
+
+      await worker.queue(batch, env);
+
+      const pullRequests = github.pullRequestsOf("me/app");
+      expect(acked).toEqual([1]);
+      expect(pullRequests).toHaveLength(1);
+      expect(pullRequests[0]?.title).toBe("Add the audit-fix pipeline");
+      expect(queue.bodies).toEqual([]);
+    });
+
+    it("fans an installation out into one message per repo", async () => {
+      const { env, github, queue } = await setUp();
+      github.repo("me/second", { files: { "bun.lock": "lock" } });
+      const [installation] = await github.listInstallations();
+      const batch = {
+        messages: [
+          {
+            body: { kind: "sync-installation", installationId: installation?.installationId },
+            ack: () => undefined,
+            retry: () => undefined
+          }
+        ],
+        retryAll: () => undefined
+      };
+
+      await worker.queue(batch, env);
+
+      const repos = queue.bodies.map(body => (body as { repo: string }).repo).sort();
+      expect(repos).toEqual(["me/app", "me/second"]);
+    });
+
+    it("keeps the jobs for later when it is misconfigured, rather than dropping them", async () => {
+      const retried: (number | undefined)[] = [];
+      const batch = {
+        messages: [],
+        retryAll: (options?: { delaySeconds?: number }) => retried.push(options?.delaySeconds)
+      };
+
+      await worker.queue(batch, { WEBHOOK_SECRET: "short" });
+
+      expect(retried).toEqual([300]);
+    });
+
+    it("does nothing on the cron trigger when it is misconfigured", async () => {
+      const waiting: Promise<unknown>[] = [];
+
+      await worker.scheduled({}, {}, { waitUntil: task => waiting.push(task) });
+
+      expect(waiting).toEqual([]);
+    });
+
+    it("fails the sweep with a message that says what to do when the queue was never created", async () => {
+      const { env, waitContext, finish } = await setUp({ withQueue: false });
+
+      await worker.scheduled({}, env, waitContext);
+
+      const finished = finish();
+      await expect(finished).rejects.toThrow("SYNC_QUEUE binding is missing");
+    });
+  });
 });

@@ -583,6 +583,38 @@ export const defineInstallationGitHubContract = (makeWorld: () => Promise<Contra
       });
     });
 
+    describe("updatePullRequestTitle", () => {
+      it("changes the title and nothing else", async () => {
+        await seed.repo(repo);
+        const { number } = await seed.pullRequest(repo, { branch: "feature", title: "Before" });
+        const original = await github.getPullRequest(repo, number);
+
+        await github.updatePullRequestTitle(repo, number, "After");
+
+        const updated = await github.getPullRequest(repo, number);
+        expect(updated).toEqual({ ...original, title: "After" });
+      });
+
+      it("works on a closed pull request, and leaves it closed", async () => {
+        await seed.repo(repo);
+        const { number } = await seed.pullRequest(repo, { branch: "feature", title: "Before" });
+        await github.closePullRequest(repo, number);
+
+        await github.updatePullRequestTitle(repo, number, "[Closed] Before");
+
+        const updated = await github.getPullRequest(repo, number);
+        expect(updated).toMatchObject({ title: "[Closed] Before", state: "closed", merged: false });
+      });
+
+      it("refuses a pull request that does not exist", async () => {
+        await seed.repo(repo);
+
+        const attempt = github.updatePullRequestTitle(repo, 999, "Nope");
+
+        await expect(attempt).rejects.toMatchObject({ name: "GitHubError", status: 404 });
+      });
+    });
+
     describe("listPullRequestFiles", () => {
       it("lists every changed path, across pages", async () => {
         await seed.repo(repo);

@@ -13,6 +13,12 @@ export interface BuilderBase {
   installationId?: number | null;
 }
 
+export interface PushedFiles {
+  added?: string[];
+  removed?: string[];
+  modified?: string[];
+}
+
 export interface PushOptions extends BuilderBase {
   /** A branch name, or a full ref such as "refs/tags/v1". Defaults to chore/audit-fix/bun. */
   ref?: string;
@@ -22,6 +28,12 @@ export interface PushOptions extends BuilderBase {
   sender?: string;
   /** Defaults to Bot when the login ends in [bot], otherwise User. */
   senderType?: string;
+  /** The default branch the repository reports. Defaults to main. */
+  defaultBranch?: string;
+  /** Files the pushed commit touched. Defaults to nothing. */
+  files?: PushedFiles;
+  /** Several commits, each with its own files, replacing `files`. */
+  commits?: PushedFiles[];
 }
 
 export interface CheckSuiteOptions extends BuilderBase {
@@ -44,6 +56,21 @@ export interface StatusOptions extends BuilderBase {
   branches?: string[];
 }
 
+export interface InstallationOptions {
+  /** Defaults to created. */
+  action?: string;
+  installationId?: number;
+  /** The repos the event lists. Omitted entirely when undefined. */
+  repositories?: string[];
+}
+
+export interface InstallationRepositoriesOptions {
+  /** Defaults to added. */
+  action?: string;
+  installationId?: number;
+  added?: string[];
+}
+
 const defaultSha = "0123456789abcdef0123456789abcdef01234567";
 
 export const pushEvent = (options: PushOptions = {}): Record<string, unknown> => {
@@ -59,10 +86,17 @@ export const pushEvent = (options: PushOptions = {}): Record<string, unknown> =>
     forced: true,
     base_ref: null,
     compare: "https://github.com/me/app/compare/abc...def",
-    commits: [{ id: sha, message: "fix(deps): bun audit fix", distinct: true }],
+    commits: (options.commits ?? [options.files ?? {}]).map((files, index) => ({
+      id: `${sha.slice(0, 38)}${String(index).padStart(2, "0")}`,
+      message: "fix(deps): bun audit fix",
+      distinct: true,
+      added: files.added ?? [],
+      removed: files.removed ?? [],
+      modified: files.modified ?? []
+    })),
     head_commit: { id: sha, message: "fix(deps): bun audit fix" },
     pusher: { name: login, email: null },
-    repository: repositoryOf(options),
+    repository: { ...repositoryOf(options), default_branch: options.defaultBranch ?? "main" },
     sender: senderOf(login, options.senderType),
     ...installationOf(options)
   };
@@ -123,6 +157,34 @@ export const statusEvent = (options: StatusOptions = {}): Record<string, unknown
     repository: repositoryOf(options),
     sender: senderOf("someone", "User"),
     ...installationOf(options)
+  };
+};
+
+export const installationEvent = (options: InstallationOptions = {}): Record<string, unknown> => {
+  const listed = options.repositories?.map(name => ({ id: 1, full_name: name, private: true }));
+  return {
+    action: options.action ?? "created",
+    installation: {
+      id: options.installationId ?? 1001,
+      account: { login: "me", type: "User" },
+      repository_selection: listed ? "selected" : "all"
+    },
+    ...(listed ? { repositories: listed } : {}),
+    sender: senderOf("me", "User")
+  };
+};
+
+export const installationRepositoriesEvent = (
+  options: InstallationRepositoriesOptions = {}
+): Record<string, unknown> => {
+  const added = (options.added ?? []).map(name => ({ id: 1, full_name: name, private: true }));
+  return {
+    action: options.action ?? "added",
+    installation: { id: options.installationId ?? 1001, account: { login: "me", type: "User" } },
+    repository_selection: "selected",
+    repositories_added: added,
+    repositories_removed: [],
+    sender: senderOf("me", "User")
   };
 };
 

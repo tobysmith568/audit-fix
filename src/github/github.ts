@@ -110,6 +110,8 @@ export interface InstallationGitHub {
   ): Promise<PullRequest>;
   /** Closes, optionally leaving a comment first. */
   closePullRequest(repo: RepoRef, number: number, comment?: string): Promise<void>;
+  /** Changes only the title. The pull request's state, branches and description are left as they are. */
+  updatePullRequestTitle(repo: RepoRef, number: number, title: string): Promise<void>;
   /** Newest first. */
   findPullRequests(repo: RepoRef, query: PullRequestQuery): Promise<PullRequest[]>;
   getPullRequest(repo: RepoRef, number: number): Promise<PullRequest>;
@@ -142,11 +144,24 @@ export interface AppGitHub {
   getApp(): Promise<AppIdentity>;
   /** Null when the app is not installed on the repo. */
   getInstallationForRepo(repo: RepoRef): Promise<{ installationId: number } | null>;
-  /** `repositories` are repo names (without the owner) within the installation's account. */
+  /**
+   * `repositories` are repo names (without the owner) within the installation's account. Left out, the token
+   * covers every repo the installation does.
+   */
   createInstallationToken(
     installationId: number,
-    input: { repositories: string[]; permissions: Record<string, "read" | "write"> }
+    input: { repositories?: string[]; permissions: Record<string, "read" | "write"> }
   ): Promise<InstallationToken>;
+  /** Every installation of the app, on any account. */
+  listInstallations(): Promise<AppInstallation[]>;
+  /** Every repo an installation covers. */
+  listInstallationRepos(installationId: number): Promise<RepoRef[]>;
+}
+
+export interface AppInstallation {
+  installationId: number;
+  /** The login of the account the app is installed on. */
+  account: string;
 }
 
 export const splitRepo = (repo: RepoRef): { owner: string; name: string } => {
