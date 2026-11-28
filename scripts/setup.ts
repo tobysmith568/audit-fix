@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { createGitHubApp, openInBrowser } from "./github-app";
+import { createGitHubApp, openInBrowser, workerSettings } from "../apps/github-app/src/index";
 
 /*
  * Sets up audit-fix in your own Cloudflare and GitHub accounts, from a clone of this repository:
@@ -72,13 +72,7 @@ console.log(
 const app = await createGitHubApp({ workerUrl, organisation: values.org });
 
 console.log("Giving the Worker its settings");
-const settings = {
-  APP_ID: app.id,
-  APP_PRIVATE_KEY: app.privateKey,
-  WEBHOOK_SECRET: app.webhookSecret,
-  ALLOWED_OWNERS: app.owner,
-  PUBLIC_URL: workerUrl
-};
+const settings = workerSettings(app, workerUrl);
 const settingsJson = JSON.stringify(settings);
 const stdin = Buffer.from(settingsJson);
 const { success } = Bun.spawnSync([wrangler, "secret", "bulk"], {
