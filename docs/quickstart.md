@@ -27,7 +27,7 @@ It takes a few minutes, and you do three things in a browser:
 
 ## What it does
 
-The script is [scripts/setup.ts](../scripts/setup.ts), and each step is a command you could run yourself. Creating the GitHub App needs a browser, so that part is in [scripts/github-app.ts](../scripts/github-app.ts). In order, it:
+The script is [apps/setup/src/setup.ts](../apps/setup/src/setup.ts), and each step is a command you could run yourself. Creating the GitHub App needs a browser, so that part is in [apps/github-app](../apps/github-app). In order, it:
 
 1. Installs the dependencies with `bun install --frozen-lockfile`.
 2. Checks you are logged in to Cloudflare, and runs `wrangler login` if you are not.

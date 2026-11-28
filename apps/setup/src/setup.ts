@@ -1,6 +1,6 @@
+import { createGitHubApp, openInBrowser, workerSettings } from "@audit-fix/github-app";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { createGitHubApp, openInBrowser, workerSettings } from "../apps/github-app/src/index";
 
 /*
  * Sets up audit-fix in your own Cloudflare and GitHub accounts, from a clone of this repository:
@@ -8,11 +8,11 @@ import { createGitHubApp, openInBrowser, workerSettings } from "../apps/github-a
  *   bun setup [--org <login>]
  *
  * Every step is a command you could run yourself. The exception is creating the GitHub App, which needs a browser
- * and so is in github-app.ts. Running it again is safe: if the Worker is already set up, it only redeploys.
+ * and so is in the github-app app. Running it again is safe: if the Worker is already set up, it only redeploys.
  */
 
 const { values } = parseArgs({ options: { org: { type: "string" } } });
-const root = resolve(import.meta.dir, "..");
+const root = resolve(import.meta.dir, "..", "..", "..");
 process.chdir(root);
 
 const worker = resolve(root, "apps/worker");

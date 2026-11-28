@@ -5,10 +5,9 @@ import test from "@tobysmith568/eslint-config/test";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig([
-  { ignores: ["_scratch/**", "apps/**", "node_modules/**"] },
+  { ignores: ["node_modules/**"] },
   recommended,
-
   { files: ["**/*.test.ts"], extends: [test] },
-  { files: ["scripts/**/*.ts", "eslint.config.js"], extends: [node] },
+  { files: ["src/**/*.{ts,tsx}", "eslint.config.js"], extends: [node] },
   prettier
 ]);

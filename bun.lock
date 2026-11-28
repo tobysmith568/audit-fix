@@ -23,6 +23,15 @@
         "@types/bun": "^1.4.5",
       },
     },
+    "apps/setup": {
+      "name": "@audit-fix/setup",
+      "dependencies": {
+        "@audit-fix/github-app": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+      },
+    },
     "apps/worker": {
       "name": "@audit-fix/worker",
       "dependencies": {
@@ -65,6 +74,8 @@
     "@astrojs/compiler-rs": ["@astrojs/compiler-rs@0.5.3", "", { "dependencies": { "@astrojs/compiler-binding": "0.5.3" } }, "sha512-rNSAYm5IcRJMpNm+cSMaaPNCmzCXIdiz67kcBwC1qN8eTmO48wEJ6hZdlGq60+0HIHwUlncfaMxti1Fk2uJu7w=="],
 
     "@audit-fix/github-app": ["@audit-fix/github-app@workspace:apps/github-app"],
+
+    "@audit-fix/setup": ["@audit-fix/setup@workspace:apps/setup"],
 
     "@audit-fix/worker": ["@audit-fix/worker@workspace:apps/worker"],
 

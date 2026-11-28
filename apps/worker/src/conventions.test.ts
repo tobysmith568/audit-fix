@@ -74,11 +74,7 @@ const testFiles = async (): Promise<string[]> => {
 };
 
 const sourceFiles = async (): Promise<string[]> => {
-  const paths: string[] = [];
-  for (const pattern of ["apps/*/src/**/*.{ts,tsx}", "scripts/**/*.ts"]) {
-    const found = await scan(pattern);
-    paths.push(...found);
-  }
+  const paths = await scan("apps/*/src/**/*.{ts,tsx}");
   return paths.sort();
 };
 

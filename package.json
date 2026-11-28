@@ -8,7 +8,7 @@
   ],
   "prettier": "@tobysmith568/prettier-config",
   "scripts": {
-    "setup": "bun scripts/setup.ts",
+    "setup": "bun apps/setup/src/setup.ts",
     "github-app": "bun apps/github-app/src/cli.ts",
     "dev": "turbo run dev",
     "build": "turbo run build",

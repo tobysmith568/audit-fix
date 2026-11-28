@@ -1,0 +1,17 @@
+{
+  "name": "@audit-fix/setup",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/setup.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@audit-fix/github-app": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  }
+}
