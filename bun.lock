@@ -4,6 +4,18 @@
   "workspaces": {
     "": {
       "name": "audit-fix",
+      "devDependencies": {
+        "@tobysmith568/eslint-config": "^4.0.0",
+        "@tobysmith568/prettier-config": "^2.2.1",
+        "@types/bun": "^1.4.5",
+        "eslint": "^10.16.0",
+        "prettier": "^3.10.1",
+        "turbo": "^2.5.5",
+        "typescript": "~6.0.3",
+      },
+    },
+    "apps/worker": {
+      "name": "@audit-fix/worker",
       "dependencies": {
         "hono": "^4.13.23",
         "jose": "^6.2.18",
@@ -11,12 +23,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@tobysmith568/eslint-config": "^4.0.0",
-        "@tobysmith568/prettier-config": "^2.2.1",
         "@types/bun": "^1.4.5",
-        "eslint": "^10.16.0",
-        "prettier": "^3.10.1",
-        "typescript": "~6.0.3",
         "wrangler": "^4.169.0",
       },
     },
@@ -47,6 +54,8 @@
     "@astrojs/compiler-binding-win32-x64-msvc": ["@astrojs/compiler-binding-win32-x64-msvc@0.5.3", "", { "os": "win32", "cpu": "x64" }, "sha512-Mt5bK4l5ZcUdNcVxJ7VVt2x5Ck46cXgxCmIhT8sVyUST04FBRYqcYTXQLvy1Py4ejglcWRxAS6z+jBVHs3LPfg=="],
 
     "@astrojs/compiler-rs": ["@astrojs/compiler-rs@0.5.3", "", { "dependencies": { "@astrojs/compiler-binding": "0.5.3" } }, "sha512-rNSAYm5IcRJMpNm+cSMaaPNCmzCXIdiz67kcBwC1qN8eTmO48wEJ6hZdlGq60+0HIHwUlncfaMxti1Fk2uJu7w=="],
+
+    "@audit-fix/worker": ["@audit-fix/worker@workspace:apps/worker"],
 
     "@babel/code-frame": ["@babel/code-frame@7.29.7", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.7", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw=="],
 
@@ -287,6 +296,18 @@
     "@tobysmith568/eslint-config": ["@tobysmith568/eslint-config@4.0.0", "", { "dependencies": { "@eslint/js": "^10.0.1", "@vitest/eslint-plugin": "1.6.28", "eslint-config-next": "^16.4.3", "eslint-config-prettier": "^10.1.8", "eslint-plugin-astro": "^3.2.1", "eslint-plugin-cypress": "^7.0.2", "eslint-plugin-jest": "^29.17.0", "eslint-plugin-jsx-a11y": "^6.10.2", "eslint-plugin-playwright": "^2.12.1", "eslint-plugin-react": "^7.37.5", "eslint-plugin-react-hooks": "^7.1.1", "eslint-plugin-testing-library": "^7.16.2", "globals": "^17.14.0", "typescript-eslint": "^8.72.1" }, "peerDependencies": { "eslint": "^9.22.0 || ^10.0.0" } }, "sha512-XOwYXrrUHUiu6uENq/gIdCHq2t0sZbkqCqztwZNOY/Oh7+a4w1op17bwPXNQwguTfry3nY4SJzEtUjhVHnVy0A=="],
 
     "@tobysmith568/prettier-config": ["@tobysmith568/prettier-config@2.2.1", "", { "dependencies": { "prettier-plugin-astro": "^0.14.0", "prettier-plugin-ignored": "^1.0.0", "prettier-plugin-organize-imports": "^4.0.0" }, "peerDependencies": { "prettier": "^3.0.0", "typescript": "^5.0.0" } }, "sha512-5TlfkhhcXcUiwDdcDkThh8RDixNrJkj/BBs28nlepCataqke44vao8Dg7o06jZjckaOs0d6LEvLVPVGHhpaeLg=="],
+
+    "@turbo/darwin-64": ["@turbo/darwin-64@2.11.13", "", { "os": "darwin", "cpu": "x64" }, "sha512-5IT29i4j55E5O66+la7L8Y46ut7dFaNZqrgUIYYNtcpMt9Ql7aYnSQb/6tZ+prE2AfX1RBCAtRJE41txS2rG3w=="],
+
+    "@turbo/darwin-arm64": ["@turbo/darwin-arm64@2.11.13", "", { "os": "darwin", "cpu": "arm64" }, "sha512-YFJPayVNlhSPRIZSeERiZYGKKqPs6N6qGhim8J3GtBdv5ZjUNF1ixfnAAyCVTqFEnMSkn1W7F0Y07kca8EjWsg=="],
+
+    "@turbo/linux-64": ["@turbo/linux-64@2.11.13", "", { "os": [ "linux", "android", ], "cpu": "x64" }, "sha512-R5RIQflV4ffBDNuUwjmtmzIr6Y2UeyeeHTtultYF7cnFn3tG1RZ4GRBlpjUhHB6JxuR7l1B450hlbzdtlD3ghg=="],
+
+    "@turbo/linux-arm64": ["@turbo/linux-arm64@2.11.13", "", { "os": [ "linux", "android", ], "cpu": "arm64" }, "sha512-AwV8pVO/cH/lwx1B7SGfzUA/3e6vmPaygFp9NOSRESs6t3Wr63zrBuXlluDogAOIxIMlHDB2ZbBueDsBnQxh2Q=="],
+
+    "@turbo/windows-64": ["@turbo/windows-64@2.11.13", "", { "os": "win32", "cpu": "x64" }, "sha512-PGXYTaFaN3FZloe4RffNGJmfB+TIWlqQgKK1PVyKwPN+PUzxGa+byxHBWFHredMaVbnUc6L/F6/QR4iHyM/wug=="],
+
+    "@turbo/windows-arm64": ["@turbo/windows-arm64@2.11.13", "", { "os": "win32", "cpu": "arm64" }, "sha512-YdRHWstBUHWt/eChOEM4f9LT0dPiWK5SNgtV77bLCr3JNke9M5E7metqelNYj+tXe36dH0BZrk2CMnFlWqHKng=="],
 
     "@tybys/wasm-util": ["@tybys/wasm-util@0.10.5", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA=="],
 
@@ -911,6 +932,8 @@
     "tsconfig-paths": ["tsconfig-paths@3.15.0", "", { "dependencies": { "@types/json5": "^0.0.29", "json5": "^1.0.2", "minimist": "^1.2.6", "strip-bom": "^3.0.0" } }, "sha512-2Ac2RgzDe/cn48GvOe3M+o82pEFewD3UPbyoUHHdKasHwJKjds4fLXWf/Ux5kATBKN20oaFGu+jbElp1pos0mg=="],
 
     "tslib": ["tslib@2.9.1", "", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
+
+    "turbo": ["turbo@2.11.13", "", { "optionalDependencies": { "@turbo/darwin-64": "2.11.13", "@turbo/darwin-arm64": "2.11.13", "@turbo/linux-64": "2.11.13", "@turbo/linux-arm64": "2.11.13", "@turbo/windows-64": "2.11.13", "@turbo/windows-arm64": "2.11.13" }, "bin": { "turbo": "bin/turbo" } }, "sha512-2EZ8StW6tqaj71HGF60oUOmJrPQHidmZ5dcwv2VORofya9JthVrfZhxbzRMx/QxjPwYi754i2h5RFsZSDzpnaQ=="],
 
     "type-check": ["type-check@0.4.0", "", { "dependencies": { "prelude-ls": "^1.2.1" } }, "sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew=="],
 

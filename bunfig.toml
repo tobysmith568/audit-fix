@@ -1,0 +1,6 @@
+# Bun links workspace dependencies with its isolated linker, so a package's own dependencies are not placed in the
+# root node_modules. Prettier resolves its plugins from the root, so the ones that
+# @tobysmith568/prettier-config depends on are hoisted there explicitly.
+[install]
+linker = "isolated"
+publicHoistPattern = ["*prettier-plugin*"]

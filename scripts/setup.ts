@@ -15,13 +15,14 @@ const { values } = parseArgs({ options: { org: { type: "string" } } });
 const root = resolve(import.meta.dir, "..");
 process.chdir(root);
 
-const wrangler = "node_modules/.bin/wrangler";
-const deployRecord = ".wrangler/deploys.ndjson";
+const worker = resolve(root, "apps/worker");
+const wrangler = resolve(worker, "node_modules/.bin/wrangler");
+const deployRecord = resolve(worker, ".wrangler/deploys.ndjson");
 
 /** Runs a command in this terminal, so it can ask questions, and stops if it fails. */
-const run = (command: string[], env: Record<string, string> = {}) => {
+const run = (command: string[], env: Record<string, string> = {}, cwd = root) => {
   const stdio: ["inherit", "inherit", "inherit"] = ["inherit", "inherit", "inherit"];
-  const { success } = Bun.spawnSync(command, { stdio, env: { ...process.env, ...env } });
+  const { success } = Bun.spawnSync(command, { stdio, cwd, env: { ...process.env, ...env } });
   if (!success) {
     throw new Error(`${command.join(" ")} failed`);
   }
@@ -29,7 +30,11 @@ const run = (command: string[], env: Record<string, string> = {}) => {
 
 /** Runs a command quietly, and gives back what it printed. */
 const read = (command: string[]) => {
-  const { success, stdout } = Bun.spawnSync(command, { stdout: "pipe", stderr: "pipe" });
+  const { success, stdout } = Bun.spawnSync(command, {
+    cwd: worker,
+    stdout: "pipe",
+    stderr: "pipe"
+  });
   return { success, output: stdout.toString() };
 };
 
@@ -38,16 +43,16 @@ run(["bun", "install", "--frozen-lockfile"]);
 
 console.log("Checking you are logged in to Cloudflare");
 if (!read([wrangler, "whoami"]).output.includes("You are logged in")) {
-  run([wrangler, "login"]);
+  run([wrangler, "login"], {}, worker);
 }
 
 console.log("Creating the queue the Worker uses");
 if (!read([wrangler, "queues", "info", "audit-fix-sync"]).success) {
-  run([wrangler, "queues", "create", "audit-fix-sync"]);
+  run([wrangler, "queues", "create", "audit-fix-sync"], {}, worker);
 }
 
 console.log("Deploying the Worker");
-run([wrangler, "deploy"], { WRANGLER_OUTPUT_FILE_PATH: deployRecord });
+run([wrangler, "deploy"], { WRANGLER_OUTPUT_FILE_PATH: deployRecord }, worker);
 const record = await Bun.file(deployRecord).text();
 const deploys = record
   .trim()
@@ -77,6 +82,7 @@ const settings = {
 const settingsJson = JSON.stringify(settings);
 const stdin = Buffer.from(settingsJson);
 const { success } = Bun.spawnSync([wrangler, "secret", "bulk"], {
+  cwd: worker,
   stdin,
   stdout: "inherit",
   stderr: "inherit"

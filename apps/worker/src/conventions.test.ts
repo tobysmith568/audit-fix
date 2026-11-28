@@ -1,5 +1,6 @@
 import { Glob } from "bun";
 import { describe, expect, it } from "bun:test";
+import { join, resolve } from "node:path";
 import * as ts from "typescript";
 
 /**
@@ -11,7 +12,9 @@ describe("repo conventions", () => {
       const problems: string[] = [];
 
       for (const path of await testFiles()) {
-        const source = await Bun.file(path).text();
+        const absolutePath = join(repoRoot, path);
+        const file = Bun.file(absolutePath);
+        const source = await file.text();
         const describes = source.match(/^describe(\.\w+)?\(/gm) ?? [];
         const others =
           source.match(/^(it|test|beforeEach|afterEach|beforeAll|afterAll)(\.\w+)?\(/gm) ?? [];
@@ -34,7 +37,9 @@ describe("repo conventions", () => {
       const problems: string[] = [];
 
       for (const path of await sourceFiles()) {
-        const text = await Bun.file(path).text();
+        const absolutePath = join(repoRoot, path);
+        const file = Bun.file(absolutePath);
+        const text = await file.text();
         const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
         for (const position of detachedDocComments(source, text)) {
           const { line } = source.getLineAndCharacterOfPosition(position);
@@ -49,22 +54,30 @@ describe("repo conventions", () => {
   });
 });
 
-const testFiles = async (): Promise<string[]> => {
-  const glob = new Glob("src/**/*.test.ts");
+/** The repository's root, so that the rules cover every app and not only this one. */
+const repoRoot = resolve(import.meta.dir, "..", "..", "..");
+
+const scan = async (pattern: string): Promise<string[]> => {
+  const glob = new Glob(pattern);
   const paths: string[] = [];
-  for await (const path of glob.scan(".")) {
-    paths.push(path);
+  for await (const path of glob.scan(repoRoot)) {
+    if (!path.includes("node_modules/")) {
+      paths.push(path);
+    }
   }
+  return paths;
+};
+
+const testFiles = async (): Promise<string[]> => {
+  const paths = await scan("apps/*/src/**/*.test.ts");
   return paths.sort();
 };
 
 const sourceFiles = async (): Promise<string[]> => {
   const paths: string[] = [];
-  for (const pattern of ["src/**/*.ts", "scripts/**/*.ts"]) {
-    const glob = new Glob(pattern);
-    for await (const path of glob.scan(".")) {
-      paths.push(path);
-    }
+  for (const pattern of ["apps/*/src/**/*.ts", "scripts/**/*.ts"]) {
+    const found = await scan(pattern);
+    paths.push(...found);
   }
   return paths.sort();
 };

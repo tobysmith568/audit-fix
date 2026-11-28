@@ -1,5 +1,8 @@
 _scratch
 node_modules
 .wrangler
+.turbo
+.astro
+dist
 bun.lock
 mise.lock

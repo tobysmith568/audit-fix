@@ -2,5 +2,7 @@ node_modules/
 .wrangler/
 .dev.vars
 dist/
+.turbo/
+.astro/
 *.log
 *.pem

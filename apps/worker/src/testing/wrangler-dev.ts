@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 /*
- * Test support: boots the real Worker in workerd through `wrangler dev`, using the repo's own wrangler.jsonc
+ * Test support: boots the real Worker in workerd through `wrangler dev`, using the Worker app's own wrangler.jsonc
  * (so its queue binding, cron trigger and entry point are what is under test). Only the bindings are replaced,
  * so the Worker talks to fakes on localhost instead of GitHub.
  *
@@ -25,8 +25,8 @@ export interface WorkerDevOptions {
   startupMilliseconds?: number;
 }
 
-const repoRoot = resolve(import.meta.dir, "..", "..");
-const wranglerBin = join(repoRoot, "node_modules", ".bin", "wrangler");
+const appRoot = resolve(import.meta.dir, "..", "..");
+const wranglerBin = join(appRoot, "node_modules", ".bin", "wrangler");
 
 export const startWorkerDev = async (options: WorkerDevOptions): Promise<WorkerDev> => {
   const port = await freePort();
@@ -56,7 +56,7 @@ export const startWorkerDev = async (options: WorkerDevOptions): Promise<WorkerD
       "--show-interactive-dev-session=false"
     ],
     {
-      cwd: repoRoot,
+      cwd: appRoot,
       stdout: "pipe",
       stderr: "pipe",
       env: {
