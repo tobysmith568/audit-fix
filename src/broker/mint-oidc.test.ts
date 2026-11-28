@@ -105,6 +105,15 @@ describe("createOidcTestIssuer", () => {
     expect(lateResult.payload.iat).toBe(july / 1000);
   });
 
+  it("leaves out the expiry when asked to", async () => {
+    const { clock, issuer } = await setup();
+    const token = await issuer.mint({}, { omitExpiry: true });
+
+    const { payload } = await verify(issuer, clock, token);
+
+    expect(payload.exp).toBeUndefined();
+  });
+
   it("publishes public keys only", async () => {
     const { issuer } = await setup();
 

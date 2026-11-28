@@ -1,8 +1,9 @@
 import type { Hono } from "hono";
-import { exportPKCS8, generateKeyPair } from "jose";
 import { createApp } from "../app";
 import { createOidcTestIssuer, type OidcTestIssuer } from "../broker/mint-oidc";
+import { createJoseOidcVerifier } from "../broker/oidc";
 import { loadConfig, type Config } from "../config/config";
+import { fakeAppKey } from "../github/fake-app-key";
 import { FakeGitHub } from "../github/fake-github";
 import { FakeClock } from "../platform/fake-clock";
 import { ImmediateScheduler } from "../platform/immediate-scheduler";
@@ -42,7 +43,20 @@ export const createAppHarness = async (
   const env = await testEnv(envOverrides);
   const config = loadConfig(env);
   const oidc = await createOidcTestIssuer({ clock, audience: config.publicUrl });
-  const app = createApp({ config, logger, clock, scheduler });
+  const verifier = createJoseOidcVerifier({
+    keys: oidc.keySet,
+    audience: config.publicUrl,
+    clock
+  });
+  const app = createApp({
+    config,
+    logger,
+    clock,
+    scheduler,
+    oidc: verifier,
+    appGitHub: github,
+    installationGitHub: () => github
+  });
 
   return {
     app,
@@ -63,26 +77,13 @@ export const createAppHarness = async (
 export const testEnv = async (
   overrides: Record<string, string> = {}
 ): Promise<Record<string, string>> => {
-  const appPrivateKey = await sharedAppPrivateKey();
+  const { pkcs8Pem } = await fakeAppKey();
   return {
     APP_ID: "12345",
-    APP_PRIVATE_KEY: appPrivateKey,
+    APP_PRIVATE_KEY: pkcs8Pem,
     WEBHOOK_SECRET: "test-webhook-secret-0123456789",
     ALLOWED_OWNERS: "me",
     PUBLIC_URL: "https://audit-fix.test",
     ...overrides
   };
-};
-
-/** Generated once per process: RSA key generation is slow, and the key is a stateless throwaway. */
-let appPrivateKey: Promise<string> | undefined;
-
-const sharedAppPrivateKey = (): Promise<string> => {
-  appPrivateKey ??= generateAppPrivateKey();
-  return appPrivateKey;
-};
-
-const generateAppPrivateKey = async (): Promise<string> => {
-  const { privateKey } = await generateKeyPair("RS256", { extractable: true });
-  return exportPKCS8(privateKey);
 };

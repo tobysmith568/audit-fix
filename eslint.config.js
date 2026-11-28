@@ -8,7 +8,7 @@ import { defineConfig } from "eslint/config";
 const testSupportFiles = [
   "src/**/*.test.ts",
   "src/**/fake-*.ts",
-  "src/**/contract.ts",
+  "src/**/*contract.ts",
   "src/testing/**/*.ts",
   "src/**/run-workflow-steps.ts"
 ];

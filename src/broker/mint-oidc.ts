@@ -7,13 +7,14 @@ import {
   type JWTPayload
 } from "jose";
 import { nowSeconds, type Clock } from "../platform/clock";
+import { githubOidcIssuer } from "./oidc";
 
 /**
  * Test helper: stands in for GitHub's OIDC issuer. Tokens are really signed (RS256) with a key generated
  * here, and `keySet` can be handed to the real jose verifier, so verification code runs for real in tests.
  */
 
-export const githubOidcIssuer = "https://token.actions.githubusercontent.com";
+export { githubOidcIssuer };
 
 export interface OidcTestIssuerOptions {
   clock: Clock;
@@ -24,6 +25,8 @@ export interface OidcTestIssuerOptions {
 export interface MintOptions {
   /** Defaults to 300. */
   expiresInSeconds?: number;
+  /** Leaves out the `exp` claim entirely, for testing that verifiers insist on one. */
+  omitExpiry?: boolean;
 }
 
 /** Claim overrides. A claim set to undefined is removed. */
@@ -76,8 +79,10 @@ export const createOidcTestIssuer = async (
     }
     const builder = new SignJWT(payload)
       .setProtectedHeader({ alg: "RS256", kid: keyId })
-      .setIssuedAt(issuedAt)
-      .setExpirationTime(issuedAt + expiresIn);
+      .setIssuedAt(issuedAt);
+    if (mintOptions.omitExpiry !== true) {
+      builder.setExpirationTime(issuedAt + expiresIn);
+    }
     return builder.sign(privateKey);
   };
 

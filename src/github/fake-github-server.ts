@@ -1,3 +1,4 @@
+import { jwtVerify, type CryptoKey } from "jose";
 import { base64ToUtf8, utf8ToBase64 } from "./base64";
 import type { FakeGitHub } from "./fake-github";
 import {
@@ -14,9 +15,23 @@ import {
  * against the same state model the handler tests use.
  */
 
+/** What the server needs to authenticate the app: the app-level routes require a JWT signed by its key. */
+export interface FakeAppOptions {
+  id: string;
+  /** The public half of the app's private key. */
+  publicKey: CryptoKey;
+  /** The time the server believes it is, for JWT expiry. Defaults to Date.now. */
+  now?: () => number;
+}
+
 export interface FakeGitHubServerOptions {
-  /** The bearer token the server requires. Defaults to "test-installation-token". */
+  /**
+   * A bearer token that is accepted for every repo. Tokens the FakeGitHub issues are accepted too, for the repos
+   * they were minted for. Defaults to "test-installation-token".
+   */
   token?: string;
+  /** Enables the app-level routes (`/app`, installation lookup and token minting). Without it they answer 401. */
+  app?: FakeAppOptions;
   /** Upper bound for `per_page`, so tests can force pagination with small data. Defaults to 100. */
   maxPageSize?: number;
 }
@@ -302,9 +317,10 @@ export const startFakeGitHubServer = (
   const maxPageSize = options.maxPageSize ?? 100;
   const requests: RecordedRequest[] = [];
 
+  const app = options.app;
   const server = Bun.serve({
     port: 0,
-    fetch: request => handle(request, { github, token, maxPageSize, requests })
+    fetch: request => handle(request, { github, token, maxPageSize, requests, app })
   });
 
   return {
@@ -322,6 +338,7 @@ interface ServerContext {
   token: string;
   maxPageSize: number;
   requests: RecordedRequest[];
+  app: FakeAppOptions | undefined;
 }
 
 const handle = async (request: Request, context: ServerContext): Promise<Response> => {
@@ -332,7 +349,13 @@ const handle = async (request: Request, context: ServerContext): Promise<Respons
     headers: request.headers
   });
 
-  if (request.headers.get("authorization") !== `Bearer ${context.token}`) {
+  if (isAppRoute(url.pathname)) {
+    return handleAppRoute(request, url, context);
+  }
+
+  const bearer = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  const issued = context.github.issuedTokens.find(candidate => candidate.token === bearer);
+  if (bearer !== context.token && !issued) {
     return json(401, { message: "Bad credentials" });
   }
 
@@ -343,6 +366,10 @@ const handle = async (request: Request, context: ServerContext): Promise<Respons
   const owner = decodeURIComponent(target[1] ?? "");
   const name = decodeURIComponent(target[2] ?? "");
   const repo: RepoRef = `${owner}/${name}`;
+  // A token minted for some repos is useless on any other, as on GitHub.
+  if (issued && !issued.repositories.includes(name)) {
+    return json(404, { message: "Not Found" });
+  }
   const rest = target[3] ?? "";
 
   for (const route of routes) {
@@ -369,6 +396,123 @@ const handle = async (request: Request, context: ServerContext): Promise<Respons
     }
   }
   return json(404, { message: "Not Found" });
+};
+
+/** Routes that are authenticated as the app (with a JWT) rather than as an installation. */
+const isAppRoute = (pathname: string): boolean => {
+  return (
+    pathname === "/app" ||
+    pathname.startsWith("/app/") ||
+    /^\/repos\/[^/]+\/[^/]+\/installation$/.test(pathname)
+  );
+};
+
+/** The longest a JWT may live, which GitHub enforces. */
+const maxJwtLifetimeSeconds = 10 * 60;
+
+const handleAppRoute = async (
+  request: Request,
+  url: URL,
+  context: ServerContext
+): Promise<Response> => {
+  const authenticated = await hasValidAppJwt(request, context.app);
+  if (!authenticated) {
+    return json(401, { message: "A JSON web token could not be decoded" });
+  }
+
+  try {
+    if (request.method === "GET" && url.pathname === "/app") {
+      const identity = await context.github.getApp();
+      return json(200, { slug: identity.slug });
+    }
+
+    const installation = /^\/repos\/([^/]+)\/([^/]+)\/installation$/.exec(url.pathname);
+    if (request.method === "GET" && installation) {
+      const owner = decodeURIComponent(installation[1] ?? "");
+      const name = decodeURIComponent(installation[2] ?? "");
+      const found = await context.github.getInstallationForRepo(`${owner}/${name}`);
+      if (!found) {
+        return json(404, { message: "Not Found" });
+      }
+      return json(200, { id: found.installationId });
+    }
+
+    const tokens = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(url.pathname);
+    if (request.method === "POST" && tokens) {
+      const installationId = Number(tokens[1]);
+      const fields = (await request.json()) as Record<string, unknown>;
+      const repositories = stringArray(fields["repositories"]);
+      const permissions = permissionMap(fields["permissions"]);
+      const issued = await context.github.createInstallationToken(installationId, {
+        repositories,
+        permissions
+      });
+      return json(201, {
+        token: issued.token,
+        expires_at: issued.expiresAt,
+        permissions,
+        repository_selection: "selected"
+      });
+    }
+  } catch (error) {
+    if (error instanceof GitHubError) {
+      return json(error.status, { message: error.message });
+    }
+    throw error;
+  }
+  return json(404, { message: "Not Found" });
+};
+
+const hasValidAppJwt = async (
+  request: Request,
+  app: FakeAppOptions | undefined
+): Promise<boolean> => {
+  const header = request.headers.get("authorization") ?? "";
+  const token = /^Bearer (.+)$/.exec(header)?.[1];
+  if (!app || token === undefined) {
+    return false;
+  }
+  const now = app.now ?? (() => Date.now());
+  try {
+    const currentTime = now();
+    const currentDate = new Date(currentTime);
+    const { payload } = await jwtVerify(token, app.publicKey, {
+      issuer: app.id,
+      algorithms: ["RS256"],
+      currentDate
+    });
+    const lifetime = (payload.exp ?? 0) - (payload.iat ?? 0);
+    return lifetime > 0 && lifetime <= maxJwtLifetimeSeconds;
+  } catch {
+    return false;
+  }
+};
+
+const stringArray = (value: unknown): string[] => {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value) || !value.every(item => typeof item === "string")) {
+    throw new GitHubError(422, "Validation Failed: repositories must be a list of names");
+  }
+  return value as string[];
+};
+
+const permissionMap = (value: unknown): Record<string, "read" | "write"> => {
+  const permissions: Record<string, "read" | "write"> = {};
+  if (value === undefined) {
+    return permissions;
+  }
+  if (typeof value !== "object" || value === null) {
+    throw new GitHubError(422, "Validation Failed: permissions must be an object");
+  }
+  for (const [name, level] of Object.entries(value)) {
+    if (level !== "read" && level !== "write") {
+      throw new GitHubError(422, `Validation Failed: permission ${name} must be read or write`);
+    }
+    permissions[name] = level;
+  }
+  return permissions;
 };
 
 const json = (status: number, body: unknown, headers?: Headers): Response => {

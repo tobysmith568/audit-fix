@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { defineAppGitHubContract, fakeAppContractSeed } from "./app-contract";
 import { defineInstallationGitHubContract, fakeContractSeed } from "./contract";
 import { FakeGitHub } from "./fake-github";
-import { GitHubError } from "./github";
 
 describe("FakeGitHub", () => {
   defineInstallationGitHubContract(async () => {
@@ -149,12 +149,9 @@ describe("FakeGitHub", () => {
   });
 
   describe("AppGitHub", () => {
-    it("getApp identifies the bot", async () => {
-      const fake = new FakeGitHub({ appSlug: "my-app" });
-
-      const app = await fake.getApp();
-
-      expect(app).toEqual({ slug: "my-app", botLogin: "my-app[bot]" });
+    defineAppGitHubContract(async () => {
+      const fake = new FakeGitHub();
+      return { github: fake, seed: fakeAppContractSeed(fake), now: () => Date.now() };
     });
 
     it("finds the installation covering a repo, case-insensitively on the owner", async () => {
@@ -165,29 +162,6 @@ describe("FakeGitHub", () => {
       const found = await fake.getInstallationForRepo("Me/app");
 
       expect(found).toEqual({ installationId: id });
-    });
-
-    it("returns null when the app is not installed on the repo", async () => {
-      const fake = new FakeGitHub();
-      fake.repo("someone/else");
-      fake.install("me");
-
-      const found = await fake.getInstallationForRepo("someone/else");
-
-      expect(found).toBeNull();
-    });
-
-    it("respects an installation limited to selected repos", async () => {
-      const fake = new FakeGitHub();
-      fake.repo("me/included");
-      fake.repo("me/excluded");
-      fake.install("me", { repos: ["me/included"] });
-
-      const included = await fake.getInstallationForRepo("me/included");
-      const excluded = await fake.getInstallationForRepo("me/excluded");
-
-      expect(included).not.toBeNull();
-      expect(excluded).toBeNull();
     });
 
     it("mints a token scoped to the requested repos and permissions, and records it", async () => {
@@ -210,28 +184,6 @@ describe("FakeGitHub", () => {
           expiresAt: issued.expiresAt
         }
       ]);
-    });
-
-    it("refuses a token for a repo outside the installation", async () => {
-      const fake = new FakeGitHub();
-      fake.repo("me/app");
-      fake.repo("other/app");
-      const id = fake.install("me");
-
-      const attempt = fake.createInstallationToken(id, {
-        repositories: ["missing"],
-        permissions: { contents: "write" }
-      });
-
-      await expect(attempt).rejects.toBeInstanceOf(GitHubError);
-    });
-
-    it("refuses a token for an unknown installation", async () => {
-      const fake = new FakeGitHub();
-
-      const attempt = fake.createInstallationToken(1, { repositories: [], permissions: {} });
-
-      await expect(attempt).rejects.toMatchObject({ status: 404 });
     });
   });
 });

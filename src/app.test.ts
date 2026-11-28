@@ -2,6 +2,18 @@ import { describe, expect, it } from "bun:test";
 import { createAppHarness } from "./testing/app-harness";
 
 describe("createApp", () => {
+  describe("GET /", () => {
+    it("welcomes whoever opens the Worker's URL in a browser", async () => {
+      const harness = await createAppHarness();
+
+      const response = await harness.request("/");
+
+      const text = await response.text();
+      expect(response.status).toBe(200);
+      expect(text).toBe("Welcome to audit-fix!");
+    });
+  });
+
   describe("GET /healthz", () => {
     it("reports ok", async () => {
       const harness = await createAppHarness();

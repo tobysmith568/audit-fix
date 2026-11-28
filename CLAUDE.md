@@ -23,12 +23,13 @@ Code is grouped by the task it solves, not by file type. Each directory under `s
 
 - `config/`: zod schema for the Worker's env bindings.
 - `platform/`: injectable basics every task needs (`Clock`, `Logger`, `Scheduler`) with a real implementation and a test double each.
-- `github/`: the `AppGitHub` and `InstallationGitHub` ports, the real `fetch` client, `FakeGitHub` (a stateful in-memory GitHub), a fake HTTP server over it, and the contract suite that keeps the fake honest.
+- `github/`: the `AppGitHub` and `InstallationGitHub` ports, the real `fetch` clients (`app-client.ts` signs a fresh app JWT per request via `app-auth.ts`, which also converts GitHub's PKCS#1 keys to PKCS#8), `FakeGitHub` (a stateful in-memory GitHub), a fake HTTP server over it (which verifies app JWTs and scopes issued tokens to their repos), and the contract suites (`contract.ts`, `app-contract.ts`) that keep the fake honest.
 - `package-managers/`: the `PackageManager` interface, the registry (the only list of supported managers) and one file per manager (bun, npm). Dependency-free.
 - `workflow/`: generates a repo's pipeline (`render-workflow.ts`, built on `emit-yaml.ts`), pins third-party actions (`pins.ts`), staggers schedules (`cron.ts`), decides what counts as drift (`normalise-workflow.ts`), and has a harness that runs a generated job's steps for real (`run-workflow-steps.ts`). `goldens/` holds the expected output.
 - `webhooks/`: signed-webhook test helper (the production verification arrives with the webhook route).
-- `broker/`: OIDC test issuer (`mint-oidc.ts`) for now.
-- `testing/app-harness.ts`: wires every fake into a real app. The front door for integration tests.
+- `broker/`: the token broker behind `POST /token`. `oidc.ts` verifies GitHub OIDC tokens (port plus jose implementation), `check-claims.ts` is the pure decision on who may have a token, `token-handler.ts` gathers, decides and mints a token scoped to the one repo with `contents: write`. `mint-oidc.ts` is the OIDC test issuer.
+- `testing/app-harness.ts`: wires every fake into a real app. The front door for integration tests. `testing/runner-services.ts` is a local server standing in for the Actions OIDC endpoint, fronting the app, so generated propose-job steps run for real.
+- `docs/setup.md`: how a forker creates the app, configures `wrangler.jsonc` and deploys.
 - `app.ts` builds the Hono app from injected dependencies. `worker.ts` only wires real adapters and must stay trivial.
 
 ## Architecture rules
