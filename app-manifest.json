@@ -1,0 +1,14 @@
+{
+  "description": "Keeps lockfiles free of known vulnerabilities: generates each repo's audit-fix pipeline, hands it short-lived tokens, and opens and merges the resulting pull requests.",
+  "public": false,
+  "hook_attributes": { "active": true },
+  "default_permissions": {
+    "contents": "write",
+    "pull_requests": "write",
+    "workflows": "write",
+    "checks": "read",
+    "statuses": "read",
+    "metadata": "read"
+  },
+  "default_events": ["push", "check_suite", "check_run", "status"]
+}

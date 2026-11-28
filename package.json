@@ -13,7 +13,10 @@
     "format:check": "prettier --check .",
     "check": "bun run typecheck && bun run lint && bun run lint:workflows && bun run format:check && bun test",
     "render": "bun scripts/render.ts",
-    "test:integration": "INTEGRATION=1 bun test"
+    "test:integration": "INTEGRATION=1 bun test",
+    "create-app": "bun scripts/create-app.ts",
+    "smoke": "SMOKE=1 bun test src/smoke",
+    "build": "wrangler deploy --dry-run --outdir dist"
   },
   "dependencies": {
     "hono": "^4.13.23",

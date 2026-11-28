@@ -1,85 +1,88 @@
 # Setting up your own audit-fix
 
-audit-fix is meant to be run by whoever uses it: you create your own GitHub App, deploy your own copy of the Worker to your own Cloudflare account, and nothing the pipelines in your repos need is hosted by anyone else. This guide covers the Worker and its token broker, which is everything a pipeline needs to push a branch.
+audit-fix is meant to be run by whoever uses it: you create your own GitHub App, deploy your own copy of the Worker to your own Cloudflare account, and nothing the pipelines in your repos need is hosted by anyone else. Nothing in a generated pipeline refers to this repository or its author: a pipeline refers only to itself, your Worker's address and a few well-known actions pinned by commit.
+
+This guide takes you from a fork to a working deployment, and then shows how to check each part against a throwaway repo.
 
 ## What you need
 
 - A Cloudflare account (the free plan is enough) and Bun.
 - A GitHub account or organisation that will own the app and the repos it serves.
+- A fork or clone of this repository. You will commit your own settings to it, so your fork is the record of how your Worker is configured.
 
-## 1. Create the GitHub App
+## 1. Deploy the Worker
 
-In your account or organisation settings, go to Developer settings, then GitHub Apps, then New GitHub App.
-
-- **Name and homepage URL**: anything. The name becomes the app's slug, and the bot shows up as `<slug>[bot]`.
-- **Webhook**: tick Active. The URL is your Worker's address followed by `/webhook`, for example `https://audit-fix.your-subdomain.workers.dev/webhook`. You will not know the address until the first deploy (step 3), so put a placeholder and come back and edit it. The secret is the `WEBHOOK_SECRET` you set in step 2, so you may want to generate it now. Leave SSL verification enabled.
-- **Repository permissions**: set all of these now, because changing an app's permissions later makes every installation approve the change again.
-  - Contents: Read and write
-  - Pull requests: Read and write
-  - Workflows: Read and write
-  - Checks: Read-only
-  - Commit statuses: Read-only
-  - Metadata: Read-only (always on)
-- **Subscribe to events**: Push, Check suite, Check run and Status. They only appear once the permissions above are set. The Worker uses Push to open a pull request for a branch the pipeline pushed (and to notice when a lockfile is added or removed), and the other three to merge it once everything is green. Any other event is acknowledged and ignored. The Installation and Installation repositories events are sent to every GitHub App whether or not it subscribes, and the Worker uses them to look at repos as soon as the app is installed on them.
-- **Where can this app be installed**: Only on this account.
-
-After creating it:
-
-1. Note the **App ID** at the top of its settings page.
-2. Under Private keys, **Generate a private key**. GitHub downloads a `.pem` file in PKCS#1 format ("BEGIN RSA PRIVATE KEY"). The Worker accepts that as it is, so there is no `openssl` conversion step.
-3. **Install** the app on your account, on all repositories or only the ones you choose.
-
-The permissions the token broker hands to a pipeline are narrower than the app's own: a pipeline only ever receives a token for its own repo with `contents: write`. The `workflows` permission is never included in a token a pipeline can obtain.
-
-## 2. Configure the Worker
-
-Do this in your own fork. The `vars` in [wrangler.jsonc](../wrangler.jsonc) are filled in with the original author's values, so replace all three with yours and commit the change to your fork. None of them is a secret, and deploying from a commit means your repo is the record of how your Worker is configured. Your private key and webhook secret are the only sensitive values, and they are set separately below, never committed.
-
-| Name             | Value                                                                                                                                                                |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ID`         | The App ID from step 1                                                                                                                                               |
-| `ALLOWED_OWNERS` | Comma-separated logins of the accounts and organisations whose repos may use this Worker. A run from any other owner is refused, even if the app is installed there. |
-| `PUBLIC_URL`     | Your Worker's URL. You will not know it until the first deploy, so leave it for now.                                                                                 |
+The order matters. The GitHub App's webhook points at your Worker, whose address you only learn by deploying it. So the Worker goes first, and it answers 500 (and logs why) until the steps below finish.
 
 Log in to Cloudflare once. This opens a browser, so it has to happen before any command that reads from stdin, because wrangler treats those as non-interactive and then asks for an API token instead:
 
 ```sh
+bun install
 bunx wrangler login
 ```
 
-Then set the secrets:
-
-```sh
-bunx wrangler secret put APP_PRIVATE_KEY < path/to/your-app.private-key.pem
-bunx wrangler secret put WEBHOOK_SECRET
-```
-
-`WEBHOOK_SECRET` is any random string of at least 16 characters. Enter the same value in the app's webhook settings when you configure the webhook.
-
-## 3. Deploy
-
-The Worker hands work to a queue (see "How the work is shared out" below), and a deploy fails if the queue named in [wrangler.jsonc](../wrangler.jsonc) does not exist, so create it first. This is included in Cloudflare's free plan.
+The Worker hands work to a queue (see "How the work is shared out" below), and a deploy fails if the queue named in [wrangler.jsonc](../wrangler.jsonc) does not exist, so create it first. Queues are included in Cloudflare's free plan.
 
 ```sh
 bunx wrangler queues create audit-fix-sync
 ```
 
-Then:
+The `vars` in [wrangler.jsonc](../wrangler.jsonc) are filled in with the original author's values. Replace `ALLOWED_OWNERS` with the logins of the accounts and organisations whose repos may use your Worker (a run from any other owner is refused, even if the app is installed there), and commit the change. The other two wait for later steps. None of the three is a secret, which is why they are committed. Your private key and webhook secret are the only sensitive values, and they are set separately in step 3, never committed.
+
+| Name             | Value                                                                                                                                                                |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ALLOWED_OWNERS` | Comma-separated logins of the accounts and organisations whose repos may use this Worker. A run from any other owner is refused, even if the app is installed there. |
+| `PUBLIC_URL`     | Your Worker's URL. Set in this step, once you know it.                                                                                                               |
+| `APP_ID`         | The App ID. Set in step 3, once the app exists.                                                                                                                      |
+
+Deploy:
 
 ```sh
-bun install
 bunx wrangler deploy
 ```
 
-Wrangler prints the Worker's URL, for example `https://audit-fix.your-subdomain.workers.dev`. Put it in `PUBLIC_URL` (no trailing slash) and deploy again:
+Wrangler prints the Worker's URL, for example `https://audit-fix.your-subdomain.workers.dev`. Put it in `PUBLIC_URL` (no trailing slash) and commit. `PUBLIC_URL` matters twice: it is the audience the pipeline asks GitHub to put in its OIDC token, so a token minted for some other service is useless here, and it is the address written into every generated pipeline. It is deployed with the rest of the configuration in step 3.
+
+## 2. Create the GitHub App
 
 ```sh
-bunx wrangler deploy
+bun run create-app --url https://audit-fix.your-subdomain.workers.dev --name your-audit-fix
 ```
 
-`PUBLIC_URL` matters twice: it is the audience the pipeline asks GitHub to put in its OIDC token, so a token minted for some other service is useless here, and it is the address written into every generated pipeline.
+Add `--org your-organisation` to create the app under an organisation instead of your own account. The name must be unique across GitHub, and it becomes the app's slug: the bot shows up as `<slug>[bot]`.
 
-Check that it is up and configured:
+The script starts a small server on your own machine and prints its address. Open it in a browser: it sends the app's manifest ([app-manifest.json](../app-manifest.json)) to GitHub, GitHub asks you to confirm the app's name, and then sends the browser back to the local server with a one-time code. The script exchanges the code for the app's ID, private key and webhook secret, and writes the key and the secret to `<slug>.private-key.pem` and `<slug>.webhook-secret` in the current directory (readable by you only, and ignored by git). Nothing is sent anywhere but GitHub.
+
+The manifest sets everything the Worker needs, so nothing has to be ticked by hand. This matters because changing an app's permissions later makes every installation approve the change again.
+
+- **Repository permissions**: Contents (read and write), Pull requests (read and write), Workflows (read and write), Checks (read-only), Commit statuses (read-only) and Metadata (read-only).
+- **Events**: Push, Check suite, Check run and Status. The Worker uses Push to open a pull request for a branch the pipeline pushed (and to notice when a lockfile is added or removed), and the other three to merge it once everything is green. Any other event is acknowledged and ignored. The Installation and Installation repositories events are sent to every GitHub App whether or not it subscribes, and the Worker uses them to look at repos as soon as the app is installed on them.
+- **Webhook**: active, at your Worker's address followed by `/webhook`.
+- **Where it can be installed**: only on the account that owns it.
+
+The permissions the token broker hands to a pipeline are narrower than the app's own: a pipeline only ever receives a token for its own repo with `contents: write`. The `workflows` permission is never included in a token a pipeline can obtain.
+
+If you would rather create the app by hand, in your account's settings under Developer settings, then GitHub Apps, give it the permissions and events above, an active webhook at `<your Worker's address>/webhook` with a secret of your choosing (at least 16 characters), then generate a private key (GitHub downloads a `.pem` file in PKCS#1 format, "BEGIN RSA PRIVATE KEY", which the Worker accepts as it is, so there is no `openssl` conversion step). The manifest is the source of truth, and a test pins it.
+
+## 3. Finish the configuration
+
+1. Put the App ID the script printed in `APP_ID` in [wrangler.jsonc](../wrangler.jsonc) and commit.
+2. Store the secrets in Cloudflare, then delete the two files:
+
+   ```sh
+   bunx wrangler secret put APP_PRIVATE_KEY < your-audit-fix.private-key.pem
+   bunx wrangler secret put WEBHOOK_SECRET < your-audit-fix.webhook-secret
+   ```
+
+3. Deploy again, so that `PUBLIC_URL` and `APP_ID` take effect:
+
+   ```sh
+   bunx wrangler deploy
+   ```
+
+4. Install the app on your account (the script printed the link: the app's page on GitHub, then Install), on all repositories or only the ones you choose.
+
+Check that the Worker is up and configured:
 
 ```sh
 curl https://audit-fix.your-subdomain.workers.dev/healthz
@@ -187,3 +190,24 @@ With the throwaway repo from step 4:
 4. **Close one of those pull requests.** It stays closed, however often the repo is looked at.
 
 `bunx wrangler tail` shows each decision with its reason (`sync skipped`, `sync pull request opened`).
+
+## 6. Tearing it down
+
+To remove a deployment, or to start again from nothing, remove things in this order. The Worker cannot be deleted while it is the queue's consumer, and the queue cannot be deleted while the Worker is bound to it, so the consumer link has to be cut first.
+
+```sh
+bunx wrangler queues consumer remove audit-fix-sync audit-fix
+bunx wrangler delete audit-fix
+bunx wrangler queues delete audit-fix-sync
+bunx wrangler queues list
+```
+
+1. Removing the consumer lets the Worker be deleted.
+2. Deleting the Worker also removes its secrets, its daily cron trigger and its binding to the queue.
+3. Deleting the queue discards any jobs still in it. The last command should no longer list it.
+
+If the queue still reports a binding, wait a few seconds and run the delete again, because Cloudflare can be slow to release it. If you changed the names in [wrangler.jsonc](../wrangler.jsonc), use yours.
+
+On GitHub, delete the app under your account's Developer settings, then GitHub Apps, then the app's Advanced section. That also removes its installations. Pull requests the app opened stay in your repos, and so does any `.github/workflows/audit-fix.yml` you merged. That file keeps running on its schedule, but its token requests now fail, so delete it from each repo you no longer want it in.
+
+To start again, begin at step 1. A repo with no pipeline file that already had a pipeline pull request, closed without being merged, is treated as having opted out, so to see a repo onboarded from scratch you need one with no such history.

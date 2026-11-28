@@ -4,16 +4,19 @@ A GitHub App that runs on a Cloudflare Worker (Hono, TypeScript). It keeps repos
 
 ## Commands
 
-| Command                           | What it does                                                                              |
-| --------------------------------- | ----------------------------------------------------------------------------------------- |
-| `bun test`                        | Every unit, handler, flow and contract test. No network, no secrets. Run this constantly. |
-| `bun run typecheck`               | `tsc --noEmit`                                                                            |
-| `bun run lint`                    | ESLint, with warnings treated as failures                                                 |
-| `bun run lint:workflows`          | actionlint over the workflow files, run through `mise exec`                               |
-| `bun run format` / `format:check` | Prettier                                                                                  |
-| `bun run test:integration`        | `INTEGRATION=1 bun test`: also runs the suites that need a network and the real tools     |
-| `bun run render`                  | Prints the pipeline the Worker would generate: `bun run render --managers bun,npm`        |
-| `bun run check`                   | typecheck, lint, workflow lint, format check, tests. The same checks CI runs, in one go.  |
+| Command                           | What it does                                                                                                                                   |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun test`                        | Every unit, handler, flow and contract test. No network, no secrets. Run this constantly.                                                      |
+| `bun run typecheck`               | `tsc --noEmit`                                                                                                                                 |
+| `bun run lint`                    | ESLint, with warnings treated as failures                                                                                                      |
+| `bun run lint:workflows`          | actionlint over the workflow files, run through `mise exec`                                                                                    |
+| `bun run format` / `format:check` | Prettier                                                                                                                                       |
+| `bun run test:integration`        | `INTEGRATION=1 bun test`: also runs the suites that need a network and the real tools                                                          |
+| `bun run smoke`                   | `SMOKE=1 bun test src/smoke`: boots the real Worker in workerd through `wrangler dev` with fakes on localhost and exercises it. A few seconds. |
+| `bun run build`                   | `wrangler deploy --dry-run`: bundles the Worker as a deploy would, prints its size.                                                            |
+| `bun run create-app`              | Creates the GitHub App from `app-manifest.json` through GitHub's manifest flow.                                                                |
+| `bun run render`                  | Prints the pipeline the Worker would generate: `bun run render --managers bun,npm`                                                             |
+| `bun run check`                   | typecheck, lint, workflow lint, format check, tests. The same checks CI runs, in one go.                                                       |
 
 Tools are pinned with mise (`mise.toml`, `mise.lock`). CI sets up bun with `oven-sh/setup-bun` and uses mise only to install actionlint.
 
@@ -31,8 +34,9 @@ Code is grouped by the task it solves, not by file type. Each directory under `s
 - `sync/`: keeps each repo's pipeline current by proposing pull requests, never merging them. `decide-sync.ts` (pure: `planSync` says what the pipeline should be, `decideSync` weighs the repo's history of proposals), `sync-triggers.ts` (which pushes matter), `sync-handler.ts` (gather and act for one repo), `sync-jobs.ts` (the queue consumer and fan-out), `sweep.ts` (the daily cron), `sync-webhooks.ts` (what webhooks queue), `jobs.ts` (the zod-validated job messages).
 - `merge/`: merges green audit-fix pull requests (`decide-merge.ts`, `choose-merge-method.ts` pure; `merge-handler.ts` gathers and acts). Never merges anything touching `.github/workflows/` or a file outside the manager's own.
 - `broker/`: the token broker behind `POST /token`. `oidc.ts` verifies GitHub OIDC tokens (port plus jose implementation), `check-claims.ts` is the pure decision on who may have a token, `token-handler.ts` gathers, decides and mints a token scoped to the one repo with `contents: write`. `mint-oidc.ts` is the OIDC test issuer.
+- `smoke/`: the workerd smoke test (gated on `SMOKE=1`). `testing/wrangler-dev.ts` boots the repo's own `wrangler.jsonc` under `wrangler dev`; the Worker is given fakes on localhost for GitHub's API and the OIDC key set. It is the only test that runs the Worker outside Bun, so it covers what only workerd can show (WebCrypto key import, `yaml`, jose's remote key sets, the queue binding, the scheduled entry point).
 - `testing/app-harness.ts`: wires every fake into a real app. The front door for integration tests. `testing/runner-services.ts` is a local server standing in for the Actions OIDC endpoint, fronting the app, so generated propose-job steps run for real.
-- `docs/setup.md`: how a forker creates the app, configures `wrangler.jsonc` and deploys.
+- `docs/setup.md`: how a forker deploys, creates the app, configures `wrangler.jsonc` and checks each part. `app-manifest.json` is the app's permissions and events, and `scripts/create-app/` runs GitHub's manifest flow to create the app from it (a test pins the manifest).
 - `app.ts` builds the Hono app from injected dependencies. `worker.ts` only wires real adapters and must stay trivial.
 
 ## Architecture rules

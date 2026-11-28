@@ -18,7 +18,7 @@
   // never committed. See docs/setup.md.
   "vars": {
     // The numeric ID of your GitHub App, shown on its settings page.
-    "APP_ID": "5960013",
+    "APP_ID": "5967282",
     // Comma-separated logins of the accounts and organisations whose repos may use this Worker.
     "ALLOWED_OWNERS": "tobysmith568",
     // This Worker's own URL, for example https://audit-fix.your-subdomain.workers.dev (no trailing slash).

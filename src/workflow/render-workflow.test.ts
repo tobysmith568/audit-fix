@@ -156,6 +156,29 @@ describe("renderWorkflow", () => {
     });
   });
 
+  describe("independence", () => {
+    it("reaches nothing but GitHub and the Worker it was rendered for, so a fork depends on no one else's hosting", () => {
+      const brokerUrl = "https://my-own-worker.example.workers.dev";
+
+      const text = renderWorkflow([bun, npm], { brokerUrl, cron: "5 5 * * 1-5" });
+
+      const urls = text.match(/https?:\/\/[^\s"')/]+/g) ?? [];
+      const hostNames = urls.map(url => url.replace(/^https?:\/\/(?:[^@/]+@)?/, ""));
+      const hosts = [...new Set(hostNames)].sort();
+      expect(hosts).toEqual(["github.com", "my-own-worker.example.workers.dev"]);
+    });
+
+    it("runs only actions pinned to a commit", () => {
+      const text = renderWorkflow([bun, npm], settings);
+
+      const uses = [...text.matchAll(/^\s*(?:- )?uses: (\S+)/gm)].map(match => match[1] ?? "");
+      expect(uses.length).toBeGreaterThan(0);
+      for (const reference of uses) {
+        expect(reference).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+      }
+    });
+  });
+
   describe("input checks", () => {
     it("refuses to render a workflow with no package managers", () => {
       const render = () => renderWorkflow([], settings);
