@@ -8,6 +8,7 @@ import { FakeGitHub } from "../github/fake-github";
 import { FakeClock } from "../platform/fake-clock";
 import { ImmediateScheduler } from "../platform/immediate-scheduler";
 import { MemoryLogger } from "../platform/memory-logger";
+import { signedWebhook } from "../webhooks/signed-webhook";
 
 /**
  * Wires every fake into a real app. This is the front door for integration tests:
@@ -28,6 +29,8 @@ export interface AppHarness {
   request(path: string, init?: RequestInit): Promise<Response>;
   /** Sends a prepared request, for example from signedWebhook. */
   send(request: Request): Promise<Response>;
+  /** Sends a correctly signed webhook delivery to /webhook. A new delivery ID is used unless one is given. */
+  deliver(event: string, payload: unknown, deliveryId?: string): Promise<Response>;
   /** Waits for all work deferred through the scheduler, rethrowing any failure. */
   drain(): Promise<void>;
 }
@@ -43,6 +46,7 @@ export const createAppHarness = async (
   const env = await testEnv(envOverrides);
   const config = loadConfig(env);
   const oidc = await createOidcTestIssuer({ clock, audience: config.publicUrl });
+  let deliveries = 0;
   const verifier = createJoseOidcVerifier({
     keys: oidc.keySet,
     audience: config.publicUrl,
@@ -69,6 +73,17 @@ export const createAppHarness = async (
     oidc,
     request: async (path, init) => app.request(`${config.publicUrl}${path}`, init),
     send: async request => app.request(request),
+    deliver: async (event, payload, deliveryId) => {
+      deliveries += 1;
+      const delivery = await signedWebhook({
+        event,
+        payload,
+        secret: env["WEBHOOK_SECRET"] ?? "",
+        deliveryId: deliveryId ?? `delivery-${deliveries}`,
+        url: `${config.publicUrl}/webhook`
+      });
+      return app.request(delivery);
+    },
     drain: () => scheduler.drain()
   };
 };

@@ -12,7 +12,7 @@ audit-fix is meant to be run by whoever uses it: you create your own GitHub App,
 In your account or organisation settings, go to Developer settings, then GitHub Apps, then New GitHub App.
 
 - **Name and homepage URL**: anything. The name becomes the app's slug, and the bot shows up as `<slug>[bot]`.
-- **Webhook**: the Worker's webhook route arrives in a later phase. For now you can untick Active, or leave a placeholder URL and set the real one later.
+- **Webhook**: tick Active. The URL is your Worker's address followed by `/webhook`, for example `https://audit-fix.your-subdomain.workers.dev/webhook`. You will not know the address until the first deploy (step 3), so put a placeholder and come back and edit it. The secret is the `WEBHOOK_SECRET` you set in step 2, so you may want to generate it now. Leave SSL verification enabled.
 - **Repository permissions**: set all of these now, because changing an app's permissions later makes every installation approve the change again.
   - Contents: Read and write
   - Pull requests: Read and write
@@ -20,6 +20,7 @@ In your account or organisation settings, go to Developer settings, then GitHub 
   - Checks: Read-only
   - Commit statuses: Read-only
   - Metadata: Read-only (always on)
+- **Subscribe to events**: Push, Check suite, Check run and Status. They only appear once the permissions above are set. The Worker uses Push to open a pull request for a branch the pipeline pushed, and the other three to merge it once everything is green. Any other event is acknowledged and ignored.
 - **Where can this app be installed**: Only on this account.
 
 After creating it:
@@ -76,7 +77,7 @@ Check that it is up and configured:
 curl https://audit-fix.your-subdomain.workers.dev/healthz
 ```
 
-A response of `{"ok":true}` means the configuration parsed. If the Worker is misconfigured it answers 500, and its logs (`bunx wrangler tail`) name each missing or invalid setting without printing any value.
+A response of `{"ok":true}` means the configuration parsed. Opening the address without a path shows a short welcome message. If the Worker is misconfigured it answers 500, and its logs (`bunx wrangler tail`) name each missing or invalid setting without printing any value.
 
 ## 4. Try the broker for real
 
@@ -118,3 +119,32 @@ bun run render --managers bun --repo your-account/your-repo --url https://audit-
 ```
 
 Run it with Run workflow. The fix job should find the vulnerability and the propose job should push `chore/audit-fix/bun`. A refused exchange shows its reason in the Get token step's output, and the Worker's logs hold the same reason alongside the repository and run ID.
+
+### Open and merge the pull request
+
+Once the propose job has pushed `chore/audit-fix/bun`, the Worker should open a pull request for it, and merge it when its checks pass. Both depend on the app's webhook, so first check that it is delivering: in the app's settings, open Advanced and look under Recent deliveries. Each delivery should show a green tick, and the app should have sent a `ping` when you saved the webhook settings. A red delivery shows GitHub's view of the response, and the Worker's logs (`bunx wrangler tail`) name the delivery ID and the reason it was refused or not understood.
+
+The merge needs at least one check run on the pull request's head commit, and the Worker never merges a pull request nothing has checked. So the repo needs some workflow that runs on pushes. Add this as `.github/workflows/ci.yml` on the default branch:
+
+```yaml
+name: CI
+on:
+  push:
+    branches-ignore:
+      - main
+permissions:
+  contents: read
+jobs:
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Nothing to check in this repo"
+```
+
+Because the branch is pushed with the app's token (not the workflow's own), GitHub runs this on it. Run the audit-fix pipeline again. Within a minute or so:
+
+1. The branch is pushed and a pull request appears, titled `fix(deps): bun audit fix`, opened by `<your-app>[bot]`.
+2. CI runs on the branch and goes green.
+3. The pull request is merged and its branch deleted.
+
+If a pull request is opened but never merged, `bunx wrangler tail` shows an entry for each event with `not merged` and the reason, for example that a check had not finished yet, or that the repo's branch protection refused it. Closing the pull request yourself is always allowed: the next run of the pipeline opens a fresh one.
