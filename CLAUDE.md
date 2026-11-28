@@ -14,9 +14,10 @@ A GitHub App that runs on a Cloudflare Worker (Hono, TypeScript). It keeps repos
 | `bun run test:integration`        | `INTEGRATION=1 bun test`: also runs the suites that need a network and the real tools                                                          |
 | `bun run smoke`                   | `SMOKE=1 bun test src/smoke`: boots the real Worker in workerd through `wrangler dev` with fakes on localhost and exercises it. A few seconds. |
 | `bun run build`                   | `wrangler deploy --dry-run`: bundles the Worker as a deploy would, prints its size.                                                            |
-| `bun run create-app`              | Creates the GitHub App from `app-manifest.json` through GitHub's manifest flow.                                                                |
-| `bun run render`                  | Prints the pipeline the Worker would generate: `bun run render --managers bun,npm`                                                             |
-| `bun run check`                   | typecheck, lint, workflow lint, format check, tests. The same checks CI runs, in one go.                                                       |
+| `bun setup`                       | Sets up an audit-fix deployment, or redeploys it: Cloudflare queue and Worker, GitHub App, secrets (see `docs/quickstart.md`).                 |
+| `bun run check`                   | typecheck, lint, workflow lint, format check, tests. CI runs these too, with `build` and `smoke` as separate jobs.                             |
+
+Run scripts with `bun run <name>`: bun has built-in commands called `check` and `build` (and `test`) that are not these scripts. `bun setup` and `bun smoke` also work bare.
 
 Tools are pinned with mise (`mise.toml`, `mise.lock`). CI sets up bun with `oven-sh/setup-bun` and uses mise only to install actionlint.
 
@@ -36,7 +37,8 @@ Code is grouped by the task it solves, not by file type. Each directory under `s
 - `broker/`: the token broker behind `POST /token`. `oidc.ts` verifies GitHub OIDC tokens (port plus jose implementation), `check-claims.ts` is the pure decision on who may have a token, `token-handler.ts` gathers, decides and mints a token scoped to the one repo with `contents: write`. `mint-oidc.ts` is the OIDC test issuer.
 - `smoke/`: the workerd smoke test (gated on `SMOKE=1`). `testing/wrangler-dev.ts` boots the repo's own `wrangler.jsonc` under `wrangler dev`; the Worker is given fakes on localhost for GitHub's API and the OIDC key set. It is the only test that runs the Worker outside Bun, so it covers what only workerd can show (WebCrypto key import, `yaml`, jose's remote key sets, the queue binding, the scheduled entry point).
 - `testing/app-harness.ts`: wires every fake into a real app. The front door for integration tests. `testing/runner-services.ts` is a local server standing in for the Actions OIDC endpoint, fronting the app, so generated propose-job steps run for real.
-- `docs/setup.md`: how a forker deploys, creates the app, configures `wrangler.jsonc` and checks each part. `app-manifest.json` is the app's permissions and events, and `scripts/create-app/` runs GitHub's manifest flow to create the app from it (a test pins the manifest).
+- `docs/quickstart.md` is for someone setting this up for themselves: one command, `bun setup`. `docs/how-it-works.md` explains the project. Keep them separate: the quickstart says what to run and what to expect, and explanation goes in how-it-works.
+- `scripts/setup.ts` is the whole setup as a short, linear script of commands (install, Cloudflare login, queue, deploy, GitHub App, secrets, install link). It is run by bun, has no tests of its own, and runs wrangler in the terminal (not through Bun's `$` shell, which pipes stdout and so stops wrangler asking questions). Keep it readable top to bottom: any logic belongs in a module beside it, like `scripts/github-app.ts`, which creates the app through GitHub's manifest flow from `app-manifest.json` (a local server catches GitHub's redirect). That module is the tested part.
 - `app.ts` builds the Hono app from injected dependencies. `worker.ts` only wires real adapters and must stay trivial.
 
 ## Architecture rules

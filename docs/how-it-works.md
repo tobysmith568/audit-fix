@@ -1,0 +1,135 @@
+# How audit-fix works
+
+audit-fix keeps repos that have a lockfile free of known-vulnerable dependencies, with nothing to look after in each repo. It is a GitHub App, run as a Cloudflare Worker that you deploy to your own account. To set one up, see the [quickstart](quickstart.md). This page explains what you get and why it is built the way it is.
+
+## The loop
+
+For each repo it serves:
+
+1. **A pipeline in the repo runs the package manager's own audit fix on a schedule**, in GitHub Actions, and pushes a branch if that changed anything.
+2. **The Worker opens a pull request** for that branch.
+3. **The Worker merges it** once every check on it is green, and deletes the branch.
+4. **The Worker keeps the pipeline file itself current**, by proposing pull requests that it never merges.
+
+Supported today: bun (`bun.lock`) and npm (`package-lock.json`), at the root of a repo. Other lockfiles are ignored: nothing is generated for them and nothing mentions them.
+
+```
+                            GitHub
+   push / check events / installation          OIDC token (id-token: write)
+          |                                              |
+          v                                              v
+ +---------------------- Cloudflare Worker (Hono) ----------------------+
+ |  POST /webhook  verify signature, route by event                      |
+ |      push to an audit-fix branch  -> open a pull request              |
+ |      check_suite / check_run / status -> merge when green             |
+ |      push / installation -> bring the repo's pipeline up to date      |
+ |  POST /token    exchange a GitHub OIDC token for a repo-scoped token  |
+ |  scheduled      once a day, look at every installed repo              |
+ +-----------------------------------------------------------------------+
+
+ In each repo: .github/workflows/audit-fix.yml  (generated, self-contained)
+   <manager>-fix      read-only. Installs, runs the audit fix, emits a patch.
+   <manager>-propose  Applies the patch, gets a token from the Worker, pushes a branch.
+```
+
+## The pipeline in each repo
+
+The Worker generates `.github/workflows/audit-fix.yml` for each repo, so it is never written by hand. It is plain, linear YAML with no reusable workflow and nothing fetched from anywhere but a few actions pinned by commit. A repo that uses bun gets only bun steps, because all the per-manager decisions are made by the generator, in TypeScript with tests, and not in the YAML.
+
+It runs on a weekday schedule (a time derived from the repo's name, so repos do not all run at once) and can be started by hand. Each supported lockfile gets its own pair of jobs, and its own branch, `chore/audit-fix/<manager>`.
+
+**Two jobs, because of one GitHub rule.** `id-token: write` applies to a whole job, so any step in that job, including the install scripts of a dependency, could ask GitHub for an OIDC token and present it to the Worker. So the job that runs repo code (`fix`) has no `id-token` permission, and the job that has it (`propose`) runs no repo code: it only applies a patch, asks the Worker for a token, and pushes.
+
+**The patch is untrusted input to `propose`.** The fix job limits the patch to the files that manager may change (for example `package.json` and `bun.lock`), and `propose` applies it with `git apply --include` for exactly those files. The merge step checks the same list again.
+
+**The audit fix is allowed to exit non-zero.** `bun audit fix` exits 1 when advisories remain after fixing, which is a normal outcome. Whether anything changed is decided by the diff.
+
+## Tokens: the broker
+
+The pipeline needs to push a branch, and the repo should not hold a secret to do it. So the Worker has a token broker, `POST /token`. The pipeline asks GitHub for an OIDC token for the Worker's address, and the Worker exchanges it for an installation token that is scoped to the one repo it came from, with `contents: write` and nothing else, and short-lived. The `workflows` permission is never included in a token a pipeline can obtain.
+
+The Worker gives a token only if all of these hold:
+
+- the OIDC token's signature is valid (checked against GitHub's published keys), and its issuer, audience and expiry are right;
+- the repo's owner is the one the Worker was set up for;
+- the run was started by a schedule or by hand;
+- the workflow is the pipeline file, as it exists on the repo's default branch. A workflow on a pull request or any other branch gets nothing.
+
+Because the branch is pushed with an app token and not the workflow's own `GITHUB_TOKEN`, GitHub runs the repo's own CI on it.
+
+## Pull requests and merging
+
+When the pipeline pushes `chore/audit-fix/<manager>`, GitHub tells the Worker, which opens a pull request if the push came from its own bot. A person creating a branch with that name does not get one opened for them.
+
+The Worker merges a pull request only if all of these hold:
+
+- it is open, not a draft, from a `chore/audit-fix/` branch, opened by the app's bot, and into the default branch;
+- every changed file is one the manager is allowed to change, and none is under `.github/workflows/`;
+- at least one check ran, and every check run is successful, neutral or skipped, and the combined status is successful;
+- the commit the check ran on is the pull request's current head.
+
+So **a repo needs a workflow that runs on pushes to other branches**. The Worker never merges a pull request that nothing has checked.
+
+It merges with the first method the repo allows, from squash, then rebase, then merge commit, so there is nothing to configure. The merge names the head commit, so a branch that moved fails to merge instead of merging unreviewed code. If GitHub refuses (a required review, a protected branch), the Worker logs why and leaves the pull request for a person. Closing a pull request yourself is always fine: the next run opens a fresh one.
+
+## Keeping every repo's pipeline up to date
+
+The Worker also generates the pipeline file itself. When a repo has a supported lockfile and no `.github/workflows/audit-fix.yml`, it opens a pull request that adds one. When the file no longer matches what it would generate, it opens a pull request that restores it. When the last supported lockfile goes, it opens a pull request that removes it.
+
+**It never merges these.** Closing one declines it, and the same version is never proposed again. That is remembered without a database: the branch name, `chore/audit-fix-sync/<hash>`, is a hash of the pipeline it proposes, so a closed pull request for that branch is the record. A repo that deletes the file, or declines the proposal, stays off. If a newer proposal replaces an older one that is still open, the older one is closed with a comment and retitled `[Superseded]`, so it is never mistaken for a decline.
+
+What counts as a change is what the pipeline does. Reformatting the file, adding or removing comments, reordering keys, and a dependency bot bumping the commits that actions are pinned to are all ignored. A command, a permission, the schedule, a job, or which lockfiles it covers are not. When a proposal is raised, its content is the generator's structure and pins together, as one tested pair, even if that visibly downgrades a pin a bot had bumped.
+
+It looks at a repo when:
+
+- a push to the default branch adds or removes a lockfile at the repo root, or touches the pipeline file (a lockfile that is only modified does not count, because every merged audit-fix pull request does that);
+- the app is installed on an account, or given more repos;
+- once a day, for every repo of every installation. This is how a new version of the Worker reaches repos that no event has touched, and how repos that were already installed get onboarded.
+
+Archived repos and forks are skipped.
+
+## How the work is shared out
+
+A Worker on Cloudflare's free plan may make 50 requests per invocation, and looking at a repo takes four or five, or around fifteen when it opens a pull request. So nothing looks at more than one repo at a time. The daily sweep queues one job per installation, that job queues one per repo, and each repo's job runs in an invocation of its own. A failed job is retried up to three times, a minute apart.
+
+The queue is `audit-fix-sync`, and a sweep of a few dozen repos uses a few hundred of the free plan's 10,000 daily queue operations. The daily time is the `triggers.crons` entry in [wrangler.jsonc](../wrangler.jsonc).
+
+## The GitHub App
+
+The app's permissions and events are in [app-manifest.json](../app-manifest.json), which the setup script uses to create it. Permissions are set all at once because changing them later makes every installation approve the change again.
+
+| Permission                | Why                                                                                     |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| Contents: read and write  | To open and merge pull requests, and to write the pipeline file                         |
+| Pull requests: read/write | To open and merge pull requests                                                         |
+| Workflows: read and write | To propose changes to `.github/workflows/audit-fix.yml`. Never part of a pipeline token |
+| Checks, Commit statuses   | To see whether a pull request is green                                                  |
+| Metadata                  | Required by GitHub                                                                      |
+
+It subscribes to Push (to open pull requests and notice lockfile changes) and to Check suite, Check run and Status (to merge). The installation events are sent to every GitHub App whether or not it subscribes. Any other event is acknowledged and ignored.
+
+## The Worker's settings
+
+The setup script stores these in Cloudflare as secrets, so they survive every deploy and are never in the repository.
+
+| Name              | What it is                                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `APP_ID`          | The GitHub App's ID                                                                                      |
+| `APP_PRIVATE_KEY` | The app's private key, as GitHub gives it (PKCS#1) or converted (PKCS#8)                                 |
+| `WEBHOOK_SECRET`  | The secret GitHub signs webhooks with. Every webhook is verified against it before anything is parsed    |
+| `ALLOWED_OWNERS`  | The account that owns the app. A run from any other owner is refused, even if the app is installed there |
+| `PUBLIC_URL`      | The Worker's own address. It is the audience of the OIDC tokens, and the address written into pipelines  |
+
+Nothing in a generated pipeline refers to this repository or its author: a pipeline refers only to itself, your Worker's address, and a few well-known actions pinned by commit. Your private key is the most sensitive thing in the system. It lives only in Cloudflare, tokens are never logged, and no token handed to a pipeline can do more than push a branch to its own repo.
+
+## Seeing it work
+
+With a throwaway repo that has a lockfile with a known-vulnerable dependency and a workflow that runs on pushes:
+
+1. **Merge the pipeline pull request**, then run the pipeline by hand (Actions, Audit fix, Run workflow). Within a minute or two a pull request for the fix appears, and is merged when the checks pass.
+2. **Edit the pipeline by hand** and push it to the default branch. A pull request restoring it appears.
+3. **Reformat it, or bump an action's pin.** Nothing happens, and the Worker's logs say `the pipeline is up to date`.
+4. **Add a `package-lock.json`.** A pull request updates the pipeline to cover both.
+5. **Close one of those pull requests.** It stays closed, however often the repo is looked at.
+
+`bunx wrangler tail` shows each decision the Worker makes, with its reason (`sync skipped`, `sync pull request opened`, `not merged`).

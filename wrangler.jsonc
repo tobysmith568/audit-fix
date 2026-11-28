@@ -5,26 +5,10 @@
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
 
-  // The Worker is served at https://<name>.<your-subdomain>.workers.dev, which is what PUBLIC_URL must be.
+  // The Worker is served at https://audit-fix.<your-subdomain>.workers.dev, which is its PUBLIC_URL.
   // Preview URLs would give each uploaded version a second public hostname, which nothing here needs.
   "workers_dev": true,
   "preview_urls": false,
-
-  // FORKERS: the three values below belong to the original author's deployment, not yours.
-  // Replace every one of them with your own and COMMIT THE CHANGE TO YOUR FORK. Deploy from that
-  // commit, so your repo is the record of how your Worker is configured. Left as they are, a deploy
-  // would try to serve someone else's GitHub App and URL, and would fail.
-  // None of these is a secret, so committing them is safe. Secrets are listed at the bottom and are
-  // never committed. See docs/setup.md.
-  "vars": {
-    // The numeric ID of your GitHub App, shown on its settings page.
-    "APP_ID": "5967282",
-    // Comma-separated logins of the accounts and organisations whose repos may use this Worker.
-    "ALLOWED_OWNERS": "tobysmith568",
-    // This Worker's own URL, for example https://audit-fix.your-subdomain.workers.dev (no trailing slash).
-    // It is known only after your first deploy: deploy, put the URL here, commit, then deploy again.
-    "PUBLIC_URL": "https://audit-fix.tobysmith568.workers.dev"
-  },
 
   // Once a day, every installation is looked at, so that a new version of this Worker reaches repos that no
   // event has touched and repos that were already installed get onboarded. Any time will do.
@@ -32,13 +16,9 @@
 
   // Looking at a repo costs requests, and a Worker may make only 50 per invocation on the free plan. So the
   // sweep and the webhooks queue one job per repo, and each job is handled in an invocation of its own.
-  // The queue must exist before the first deploy: `bunx wrangler queues create audit-fix-sync`.
+  // The queue must exist before the Worker is deployed.
   "queues": {
     "producers": [{ "queue": "audit-fix-sync", "binding": "SYNC_QUEUE" }],
     "consumers": [{ "queue": "audit-fix-sync", "max_batch_size": 1, "max_retries": 3 }]
   }
-
-  // Secrets are never written here. Set them with `wrangler secret put`:
-  //   APP_PRIVATE_KEY   the private key GitHub gave you, as downloaded (PKCS#1) or converted (PKCS#8)
-  //   WEBHOOK_SECRET    a random string of at least 16 characters, also entered in the GitHub App's settings
 }

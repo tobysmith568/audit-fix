@@ -3,5 +3,4 @@ node_modules/
 .dev.vars
 dist/
 *.log
-*.private-key.pem
-*.webhook-secret
+*.pem

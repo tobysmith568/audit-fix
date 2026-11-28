@@ -45,7 +45,7 @@ interface Runtime {
 const runtimes = new WeakMap<Env, Runtime>();
 
 const missingQueue =
-  "The SYNC_QUEUE binding is missing, so the Worker cannot queue work. Create the queue and deploy again: see docs/setup.md.";
+  "The SYNC_QUEUE binding is missing, so the Worker cannot queue work. Run `bun setup`, which creates the queue and deploys again: see docs/quickstart.md.";
 
 export default {
   async fetch(request: Request, env: Env, context: WaitUntilContext): Promise<Response> {

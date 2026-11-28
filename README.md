@@ -13,18 +13,21 @@ Nothing a repo's pipeline needs is hosted by anyone but you: you create your own
 
 ## Setting it up
 
-See [docs/setup.md](docs/setup.md). In short: deploy the Worker, run `bun run create-app` to create the GitHub App with the right permissions and events, store the app's key and secret in Cloudflare, redeploy, and install the app on your repos.
+```sh
+bun setup
+```
+
+That deploys the Worker, creates the GitHub App with the right permissions and events, stores its secrets in Cloudflare, and opens the page to install it. It needs bun and Node 22.12 or newer, both pinned in `mise.toml`. See the [quickstart](docs/quickstart.md), and [how it works](docs/how-it-works.md) for what it sets up and why.
 
 ## Working on it
 
-| Command                    | What it does                                                            |
-| -------------------------- | ----------------------------------------------------------------------- |
-| `bun test`                 | Every unit, handler, flow and contract test. No network, no secrets.    |
-| `bun run check`            | Typecheck, lint, workflow lint, format check and tests: what CI runs.   |
-| `bun run smoke`            | Boots the real Worker in workerd with `wrangler dev` and exercises it.  |
-| `bun run build`            | Bundles the Worker the way a deploy does, without deploying.            |
-| `bun run test:integration` | Also runs the suites that need a network and the real package managers. |
-| `bun run render`           | Prints the pipeline the Worker would generate for a repo.               |
-| `bun run create-app`       | Creates the GitHub App through GitHub's manifest flow.                  |
+| Command                    | What it does                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `bun test`                 | Every unit, handler, flow and contract test. No network, no secrets.                      |
+| `bun setup`                | Sets up your own audit-fix, or redeploys it: see the quickstart.                          |
+| `bun run check`            | Typecheck, lint, workflow lint, format check and tests. CI also runs `build` and `smoke`. |
+| `bun run smoke`            | Boots the real Worker in workerd with `wrangler dev` and exercises it.                    |
+| `bun run build`            | Bundles the Worker the way a deploy does, without deploying.                              |
+| `bun run test:integration` | Also runs the suites that need a network and the real package managers.                   |
 
 [CLAUDE.md](CLAUDE.md) describes how the code is organised and the rules it follows.
