@@ -1,4 +1,4 @@
-/** UTF-8 safe base64, using only Web-standard APIs (no Buffer on workerd). */
+/* UTF-8 safe base64, using only Web-standard APIs (no Buffer on workerd). */
 
 const chunkSize = 0x8000;
 

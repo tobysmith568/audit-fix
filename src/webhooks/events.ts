@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { RepoRef } from "../github/github";
 
-/**
+/*
  * The webhook events we act on, reduced to the fields we read and turned into plain data. Everything else in
  * a payload is ignored, so GitHub adding fields never breaks us, and a payload that is missing something we
  * need is reported as invalid instead of crashing a handler.

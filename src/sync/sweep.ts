@@ -4,7 +4,7 @@ import type { Logger } from "../platform/logger";
 import type { WorkQueue } from "../platform/work-queue";
 import type { SyncJob } from "./jobs";
 
-/**
+/*
  * The scheduled sweep. A new version of the Worker changes what pipelines should look like without a single event
  * reaching any repo, and an installation that predates the Worker has repos nobody has looked at, so on a schedule
  * every installation is queued to be looked at. It only lists installations: a long list of repos is the next

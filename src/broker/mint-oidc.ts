@@ -9,7 +9,7 @@ import {
 import { nowSeconds, type Clock } from "../platform/clock";
 import { githubOidcIssuer } from "./oidc";
 
-/**
+/*
  * Test helper: stands in for GitHub's OIDC issuer. Tokens are really signed (RS256) with a key generated
  * here, and `keySet` can be handed to the real jose verifier, so verification code runs for real in tests.
  */

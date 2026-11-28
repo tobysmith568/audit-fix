@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { RepoRef } from "../github/github";
 
-/**
+/*
  * The work that goes through the queue. A message is parsed when it comes out, because a queue is a boundary like
  * any other: a malformed or out-of-date message must be dropped with a log, not crash a handler.
  */

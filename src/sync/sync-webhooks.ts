@@ -6,7 +6,7 @@ import type { InstallationActivity, PushActivity } from "../webhooks/events";
 import { syncRepoJob, type SyncJob } from "./jobs";
 import { pushRequestsSync } from "./sync-triggers";
 
-/**
+/*
  * What the webhooks that can change a pipeline's needs do: nothing but queue the work. Looking at a repo costs
  * requests, and a single install can name hundreds of repos, so no event handler does it inline.
  */

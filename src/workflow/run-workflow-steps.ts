@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { parse } from "yaml";
 
-/**
+/*
  * Test helper: executes one job of a generated workflow on this machine, so the glue between its steps
  * (change detection, the patch, the artifact hand-off, applying the patch) is tested for real.
  *

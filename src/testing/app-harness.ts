@@ -14,7 +14,7 @@ import { runSweep } from "../sync/sweep";
 import { runSyncJob } from "../sync/sync-jobs";
 import { signedWebhook } from "../webhooks/signed-webhook";
 
-/**
+/*
  * Wires every fake into a real app. This is the front door for integration tests:
  * build a harness, send it signed requests, assert on the fakes' state.
  */

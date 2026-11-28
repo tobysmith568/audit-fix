@@ -6,7 +6,7 @@ import { renderWorkflow, type RenderSettings } from "../workflow/render-workflow
 import { shortHash } from "../workflow/short-hash";
 import { isSuperseded, syncPullRequestText, type SyncChange } from "./sync-pr-text";
 
-/**
+/*
  * Deciding whether a repo's pipeline needs a pull request, in two steps with a read of the repo's sync history
  * between them, because most repos need nothing and should not pay for the history:
  *

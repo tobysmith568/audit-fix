@@ -6,7 +6,7 @@ import type { Logger } from "../platform/logger";
 import type { PushActivity } from "../webhooks/events";
 import { decideOpenPr, screenBranch, screenSender } from "./decide-open-pr";
 
-/**
+/*
  * Turns the pipeline's pushed audit-fix branch into a pull request. The pipeline's own token can only write to
  * the repo's contents, so this is where the pull request is created, with a token that can do that and no more.
  */

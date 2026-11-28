@@ -15,7 +15,7 @@ import { pipelinePath } from "../workflow/pipeline-path";
 import { decideSync, planSync, type SyncDecision, type SyncHistory } from "./decide-sync";
 import { isSuperseded, supersededTitlePrefix } from "./sync-pr-text";
 
-/**
+/*
  * Brings one repo's pipeline into line with what would be generated for it, by proposing a pull request when it
  * is not. It proposes and never merges: whether the pipeline changes is always a person's decision, made by merging
  * or closing the pull request.

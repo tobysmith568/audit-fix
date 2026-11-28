@@ -1,7 +1,7 @@
 import type { PackageManager } from "../package-managers/package-manager";
 import { pipelinePath } from "../workflow/pipeline-path";
 
-/** What a pull request that proposes a pipeline change says, written for whoever finds it in their repo. */
+/* What a pull request that proposes a pipeline change says, written for whoever finds it in their repo. */
 
 /**
  * What a proposal's title starts with once audit-fix has closed it because a newer one replaced it. That is how a

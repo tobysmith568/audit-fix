@@ -1,4 +1,4 @@
-/**
+/*
  * Test support: payloads shaped like GitHub's, with the noise real deliveries carry (fields we never read), so the
  * schemas are exercised against more than the minimum. Each builder takes only what a test needs to vary.
  *

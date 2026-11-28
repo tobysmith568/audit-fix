@@ -1,7 +1,7 @@
 import { SignJWT, importPKCS8 } from "jose";
 import { nowSeconds, type Clock } from "../platform/clock";
 
-/**
+/*
  * Authenticating as the GitHub App itself: a short-lived RS256 JWT signed with the app's private key.
  * GitHub hands out private keys as PKCS#1 ("BEGIN RSA PRIVATE KEY"), but WebCrypto (and so workerd) imports
  * only PKCS#8, so the key is converted here and forkers do not need an `openssl` step.

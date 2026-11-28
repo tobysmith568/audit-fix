@@ -1,7 +1,7 @@
 import { exportPKCS8, generateKeyPair, type CryptoKey } from "jose";
 import { createPrivateKey } from "node:crypto";
 
-/**
+/*
  * Test support: a throwaway RSA key pair standing in for a GitHub App's private key, in both PEM formats
  * GitHub users meet (GitHub itself hands out PKCS#1; most tooling produces PKCS#8).
  */

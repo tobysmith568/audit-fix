@@ -9,7 +9,7 @@ import {
   type RepoRef
 } from "./github";
 
-/**
+/*
  * Serves the subset of the GitHub REST API we use, backed by a FakeGitHub.
  * This lets the real fetch client be tested for URL shapes, headers, bodies, pagination and error mapping,
  * against the same state model the handler tests use.

@@ -12,7 +12,7 @@ import type { CheckActivity } from "../webhooks/events";
 import { packageManagerOfBranch } from "../workflow/branch-names";
 import { decideMerge } from "./decide-merge";
 
-/**
+/*
  * Merges audit-fix pull requests once everything on their head commit is green. Any of the three events that can
  * mean "something finished" arrives here, and each can arrive more than once, so the handler re-reads the world
  * every time and decides afresh: a repeat finds the pull request already merged and does nothing.

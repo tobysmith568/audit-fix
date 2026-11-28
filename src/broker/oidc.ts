@@ -2,7 +2,7 @@ import { jwtVerify, type JWTVerifyGetKey } from "jose";
 import { z } from "zod";
 import { nowSeconds, type Clock } from "../platform/clock";
 
-/**
+/*
  * Verifying the OIDC token a workflow run presents to the broker. Signature, issuer, audience and expiry are
  * checked by the real jose verifier against the issuer's published keys; the claims are then validated with zod
  * so the rest of the broker works with trusted types.

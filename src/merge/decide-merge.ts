@@ -2,7 +2,7 @@ import type { CheckRun, CombinedStatus, MergeMethod, PullRequest } from "../gith
 import { packageManagerOfBranch } from "../workflow/branch-names";
 import { chooseMergeMethod } from "./choose-merge-method";
 
-/**
+/*
  * Whether an audit-fix pull request should be merged now. Everything it needs has already been read, so this is
  * a plain function from facts to a decision, and a skip always says why. It is deliberately strict: anything
  * unexpected (a file we did not ask for, a check still running, a head that has moved) means "not yet" or "not

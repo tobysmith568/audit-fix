@@ -9,7 +9,7 @@ import {
 } from "./events";
 import { verifyWebhookSignature } from "./verify-signature";
 
-/**
+/*
  * POST /webhook. GitHub gives up on a delivery that takes more than ten seconds and does not retry it, so the
  * request is verified, parsed and acknowledged straight away, and the real work is handed to the scheduler to
  * finish after the response has gone.

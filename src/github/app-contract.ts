@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { FakeGitHub } from "./fake-github";
 import type { AppGitHub, RepoRef } from "./github";
 
-/**
+/*
  * One suite of behaviour that every AppGitHub must have, run against FakeGitHub directly and against the real
  * client talking to the fake HTTP server (see contract.ts for why). The suite registers its tests inside
  * whatever `describe` calls it, so each test file keeps its single top-level `describe`.

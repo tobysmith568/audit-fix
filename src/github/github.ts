@@ -1,4 +1,4 @@
-/**
+/*
  * The GitHub ports. Both are deliberately REST-shaped (one method per thing we ask GitHub for),
  * not domain-shaped, so that real logic lives in handlers where tests exercise it,
  * not inside an adapter that a fake would skip.

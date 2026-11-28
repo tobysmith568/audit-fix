@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createGitHubApp, openInBrowser } from "./github-app";
 
-/**
+/*
  * Sets up audit-fix in your own Cloudflare and GitHub accounts, from a clone of this repository:
  *
  *   bun setup [--org <login>]

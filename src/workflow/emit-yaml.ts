@@ -1,7 +1,7 @@
 import type { Step } from "../package-managers/package-manager";
 import type { ActionPin } from "./pins";
 
-/**
+/*
  * Writes steps as YAML text, by hand, so the output is exactly as readable as a person would write it
  * (block scripts, blank lines between steps) and stays stable under Prettier. Anything this cannot
  * represent safely it refuses, and the tests parse the output back to prove it round-trips.

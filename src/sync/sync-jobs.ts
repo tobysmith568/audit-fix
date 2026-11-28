@@ -4,7 +4,7 @@ import type { WorkQueue } from "../platform/work-queue";
 import { parseSyncJob, syncRepoJob, type SyncJob } from "./jobs";
 import { syncRepo, type SyncDeps } from "./sync-handler";
 
-/**
+/*
  * Running what comes out of the queue. Fan-out is the reason the queue exists: every repo is its own message, so
  * its work gets its own invocation, and its own budget of requests, however many repos an installation has.
  */

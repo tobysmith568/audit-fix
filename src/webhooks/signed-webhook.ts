@@ -1,4 +1,4 @@
-/**
+/*
  * Test helper: builds a webhook delivery the way GitHub sends it, signed with the shared secret.
  * It is deliberately independent of the production signature verification, so the two check each other.
  */

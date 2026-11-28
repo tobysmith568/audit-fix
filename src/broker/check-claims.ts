@@ -2,7 +2,7 @@ import type { RepoRef } from "../github/github";
 import { pipelinePath } from "../workflow/pipeline-path";
 import type { OidcClaims } from "./oidc";
 
-/**
+/*
  * Pure decisions about a verified OIDC token: is this run one we are willing to hand a token to?
  * The checks are in two parts because the second needs the repo's default branch, which costs a GitHub call,
  * and that call should only be made for a run that has already passed everything that does not need it.

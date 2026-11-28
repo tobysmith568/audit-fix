@@ -17,7 +17,7 @@ import type { SyncJob } from "./sync/jobs";
 import { runSweep } from "./sync/sweep";
 import { consumeSyncMessages, type QueueMessage } from "./sync/sync-jobs";
 
-/**
+/*
  * The Cloudflare Worker entry point. It only wires real adapters into the code that does the work,
  * so everything of substance is testable without it.
  *

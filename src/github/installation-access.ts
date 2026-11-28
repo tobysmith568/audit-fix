@@ -1,6 +1,6 @@
 import { splitRepo, type AppGitHub, type InstallationGitHub, type RepoRef } from "./github";
 
-/**
+/*
  * How a handler acts on one repo: a token minted for that repo alone, with only the permissions the handler's
  * job needs, wrapped in a client. The app's own credentials never reach a handler, and nothing a handler holds
  * can touch another repo or do more than it was asked for.

@@ -2,7 +2,7 @@ import type { PullRequest } from "../github/github";
 import type { PushActivity } from "../webhooks/events";
 import { packageManagerOfBranch } from "../workflow/branch-names";
 
-/**
+/*
  * Whether a push should become a pull request. Every push to every branch of every installed repo arrives here,
  * so the decision is made in stages, each needing a little more from the outside world than the last:
  * `screenBranch` needs only the push, so almost every push is dismissed without a single request;

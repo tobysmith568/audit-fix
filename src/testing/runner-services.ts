@@ -1,6 +1,6 @@
 import type { Hono } from "hono";
 
-/**
+/*
  * Test support: one local HTTP server that plays both services a pipeline run talks to, so the generated
  * propose job's real `curl` and `jq` steps run unmodified.
  *

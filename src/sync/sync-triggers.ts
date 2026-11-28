@@ -2,7 +2,7 @@ import { packageManagers } from "../package-managers/registry";
 import type { PushActivity } from "../webhooks/events";
 import { pipelinePath } from "../workflow/pipeline-path";
 
-/**
+/*
  * Whether a push is one that could change what a repo's pipeline should be. Every push to every branch arrives,
  * and almost none of them matter, so this looks only at what the payload already says.
  *

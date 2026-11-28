@@ -19,7 +19,7 @@ import {
   type RootEntry
 } from "./github";
 
-/**
+/*
  * A stateful, in-memory GitHub that implements both ports.
  *
  * It enforces the GitHub behaviours our handlers depend on, so wrong code fails in tests:

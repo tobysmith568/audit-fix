@@ -1,4 +1,4 @@
-/**
+/*
  * Creates audit-fix's GitHub App with GitHub's manifest flow. A manifest is the app's whole configuration
  * (app-manifest.json plus the Worker's address), and GitHub only accepts one from a form posted by a browser:
  *

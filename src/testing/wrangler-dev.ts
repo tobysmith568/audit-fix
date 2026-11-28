@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-/**
+/*
  * Test support: boots the real Worker in workerd through `wrangler dev`, using the repo's own wrangler.jsonc
  * (so its queue binding, cron trigger and entry point are what is under test). Only the bindings are replaced,
  * so the Worker talks to fakes on localhost instead of GitHub.

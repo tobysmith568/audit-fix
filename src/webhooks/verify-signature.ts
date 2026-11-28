@@ -1,4 +1,4 @@
-/**
+/*
  * Checking that a webhook delivery really came from GitHub: the X-Hub-Signature-256 header is the hex HMAC-SHA256
  * of the exact bytes of the body, keyed with the webhook secret. This runs before the body is parsed into anything.
  */

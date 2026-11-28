@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { FakeCheckOutcome, FakeGitHub, FakeStatusState } from "./fake-github";
 import { GitHubError, type InstallationGitHub, type MergeMethod, type RepoRef } from "./github";
 
-/**
+/*
  * One suite of behaviour that every InstallationGitHub must have. It is run against:
  *   - FakeGitHub directly,
  *   - the real fetch client talking to the fake HTTP server,

@@ -4,7 +4,7 @@ import type { Logger } from "../platform/logger";
 import { checkClaims, checkWorkflowRef } from "./check-claims";
 import { OidcError, type OidcClaims, type OidcVerifier } from "./oidc";
 
-/**
+/*
  * POST /token: exchanges the OIDC token of a pipeline run for a short-lived installation token that can only
  * write to the one repo the run belongs to. This is the only place the app's credentials are exercised on behalf
  * of a caller, so each step either narrows what the caller gets or refuses.
