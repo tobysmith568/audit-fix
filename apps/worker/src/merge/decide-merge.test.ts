@@ -66,6 +66,15 @@ describe("decideMerge", () => {
       expect(decision.kind).toBe("merge");
     });
 
+    it("a lockfile in a subdirectory, from its own branch", () => {
+      const decision = decide({
+        pullRequest: pullRequest({ headRef: "chore/audit-fix/apps-web-bun-lock" }),
+        changedFiles: ["apps/web/package.json", "apps/web/bun.lock"]
+      });
+
+      expect(decision).toEqual({ kind: "merge", sha: headSha, method: "squash" });
+    });
+
     it("when it changes only one of the manager's files", () => {
       const decision = decide({ changedFiles: ["package.json"] });
 
@@ -124,17 +133,12 @@ describe("decideMerge", () => {
       [
         "it is from a branch that is not an audit-fix branch",
         { headRef: "feature/x" },
-        "the pull request is not from an audit-fix branch for a supported manager"
+        "the pull request is not from an audit-fix branch"
       ],
       [
         "it is from a branch that only starts like one",
         { headRef: "chore/audit-fixes/bun" },
-        "the pull request is not from an audit-fix branch for a supported manager"
-      ],
-      [
-        "it names a manager we do not support",
-        { headRef: "chore/audit-fix/pnpm" },
-        "the pull request is not from an audit-fix branch for a supported manager"
+        "the pull request is not from an audit-fix branch"
       ],
       [
         "it was opened by a person using an audit-fix branch",
@@ -185,29 +189,55 @@ describe("decideMerge", () => {
       });
     });
 
-    it.each([
-      ["README.md"],
-      ["src/index.ts"],
-      ["package-lock.json"],
-      ["sub/bun.lock"],
-      ["bun.lockb"],
-      [".npmrc"]
-    ])("it also changes %s, which is not the bun manager's own file", file => {
-      const decision = decide({ changedFiles: ["bun.lock", file] });
+    describe("a pull request for a lockfile in a subdirectory", () => {
+      const nested = (changedFiles: string[], headRef = "chore/audit-fix/apps-web-bun-lock") => {
+        return decide({ pullRequest: pullRequest({ headRef }), changedFiles });
+      };
 
-      expect(decision).toEqual({
-        kind: "skip",
-        reason: `the pull request changes ${file}, which is not one of the manager's own files`
+      it("when it changes files in more than one directory", () => {
+        const decision = nested(["apps/web/bun.lock", "apps/api/bun.lock"]);
+
+        expect(decision).toEqual({
+          kind: "skip",
+          reason: "the pull request changes files in more than one directory"
+        });
+      });
+
+      it("when it changes the root and a subdirectory together", () => {
+        const decision = nested(["bun.lock", "apps/web/bun.lock"], "chore/audit-fix/bun");
+
+        expect(decision).toEqual({
+          kind: "skip",
+          reason: "the pull request changes files in more than one directory"
+        });
+      });
+
+      it("when it changes a file inside the directory that is not the manager's", () => {
+        const decision = nested(["apps/web/bun.lock", "apps/web/src/index.ts"]);
+
+        expect(decision).toMatchObject({ kind: "skip" });
       });
     });
 
-    it("an npm branch changes the bun lockfile, because each branch may only change its own manager's files", () => {
-      const decision = decide({
-        pullRequest: pullRequest({ headRef: "chore/audit-fix/npm" }),
-        changedFiles: ["bun.lock"]
-      });
+    it.each([["README.md"], ["src/index.ts"], ["sub/README.md"], ["bun.lockb"], [".npmrc"]])(
+      "it also changes %s, which is not the bun manager's own file",
+      file => {
+        const decision = decide({ changedFiles: ["bun.lock", file] });
 
-      expect(decision.kind).toBe("skip");
+        expect(decision).toEqual({
+          kind: "skip",
+          reason: `the pull request changes ${file}, which is not one of the manager's own files`
+        });
+      }
+    );
+
+    it("it changes the lockfiles of two package managers at once", () => {
+      const decision = decide({ changedFiles: ["bun.lock", "package-lock.json"] });
+
+      expect(decision).toEqual({
+        kind: "skip",
+        reason: "the pull request changes the files of more than one package manager"
+      });
     });
 
     it("a path only looks like a workflow directory by its prefix", () => {

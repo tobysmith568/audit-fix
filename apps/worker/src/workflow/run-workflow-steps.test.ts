@@ -20,7 +20,8 @@ describe("runJob (the test harness for generated workflows)", () => {
       job?: string;
       files?: Record<string, string>;
       shims?: Record<string, string>;
-      needs?: Record<string, { outputs: Record<string, string> }>;
+      needs?: Record<string, { outputs: Record<string, string>; result?: string }>;
+      matrix?: Record<string, string>;
       stopBefore?: string;
       artifactsDir?: string;
     } = {}
@@ -36,6 +37,7 @@ describe("runJob (the test harness for generated workflows)", () => {
       artifactsDir,
       shims: options.shims,
       needs: options.needs,
+      matrix: options.matrix,
       stopBefore: options.stopBefore
     });
     disposers.push(repo.dispose, result.dispose);
@@ -237,16 +239,78 @@ describe("runJob (the test harness for generated workflows)", () => {
       expect(result.conclusion).toBe("success");
     });
 
+    it("understands && between comparisons, always() and !cancelled()", async () => {
+      const workflow = job(
+        `
+        - name: Runs
+          run: echo ran
+      `,
+        {
+          jobIf: `"!cancelled() && always() && needs.other.result == 'success' && needs.other.outputs.count != '0'"`
+        }
+      );
+
+      const ran = await run(workflow, {
+        needs: { other: { outputs: { count: "2" } } }
+      });
+      const failed = await run(workflow, {
+        needs: { other: { outputs: { count: "2" }, result: "failure" } }
+      });
+      const empty = await run(workflow, {
+        needs: { other: { outputs: { count: "0" } } }
+      });
+
+      expect(ran.conclusion).toBe("success");
+      expect(failed.conclusion).toBe("skipped");
+      expect(empty.conclusion).toBe("skipped");
+    });
+
+    it("accepts a condition wrapped in an expression", async () => {
+      const workflow = job(
+        `
+        - name: Runs
+          run: echo ran
+      `,
+        { jobIf: "${{ matrix.manager == 'bun' }}" }
+      );
+
+      const bun = await run(workflow, { matrix: { manager: "bun" } });
+      const npm = await run(workflow, { matrix: { manager: "npm" } });
+
+      expect(bun.conclusion).toBe("success");
+      expect(npm.conclusion).toBe("skipped");
+    });
+
+    it("gives a step a condition on the matrix leg it is running for", async () => {
+      const workflow = job(`
+        - name: Only bun
+          if: matrix.manager == 'bun'
+          run: echo bun
+        - name: Only npm
+          if: matrix.manager == 'npm'
+          run: echo npm
+      `);
+
+      const result = await run(workflow, { matrix: { manager: "npm" } });
+
+      const firstActual = statusOf(result, "Only bun");
+      expect(firstActual).toBe("skipped");
+      const secondActual = statusOf(result, "Only npm");
+      expect(secondActual).toBe("success");
+    });
+
     it("refuses expressions it does not understand, rather than guessing", async () => {
       const workflow = job(`
         - name: Complicated
-          if: always()
+          if: contains(github.ref, 'main')
           run: echo hi
       `);
 
       const attempt = run(workflow);
 
-      await expect(attempt).rejects.toThrow("cannot evaluate the condition: always()");
+      await expect(attempt).rejects.toThrow(
+        "cannot evaluate the condition: contains(github.ref, 'main')"
+      );
     });
 
     it("refuses references it cannot resolve", async () => {
@@ -357,6 +421,90 @@ describe("runJob (the test harness for generated workflows)", () => {
       expect(setupStatus).toBe("skipped");
       const afterStatus = statusOf(result, "After");
       expect(afterStatus).toBe("success");
+    });
+  });
+
+  describe("working directories and matrix values", () => {
+    it("runs a step in its working-directory, relative to the checkout", async () => {
+      const workflow = job(`
+        - name: Checkout
+          uses: actions/checkout@v1
+        - name: Here
+          working-directory: apps/web
+          run: pwd
+        - name: Root
+          run: pwd
+      `);
+
+      const result = await run(workflow, { files: { "apps/web/a.txt": "x" } });
+
+      const here = result.steps.find(step => step.name === "Here")?.stdout.trim() ?? "";
+      const root = result.steps.find(step => step.name === "Root")?.stdout.trim() ?? "";
+      expect(here).toBe(`${root}/apps/web`);
+    });
+
+    it("fills in a matrix value in a working-directory, an environment variable and a script", async () => {
+      const workflow = job(`
+        - name: Checkout
+          uses: actions/checkout@v1
+        - name: Here
+          working-directory: \${{ matrix.directory }}
+          env:
+            KEY: \${{ matrix.key }}
+          run: echo "\${KEY} in $(basename "$PWD") for \${{ matrix.manager }}"
+      `);
+
+      const result = await run(workflow, {
+        files: { "apps/web/a.txt": "x" },
+        matrix: { directory: "apps/web", key: "bun-apps-web", manager: "bun" }
+      });
+
+      expect(result.steps.at(-1)?.stdout).toBe("bun-apps-web in web for bun\n");
+    });
+  });
+
+  describe("alternatives in an expression", () => {
+    it("uses the reference unless it is empty, and then the literal", async () => {
+      const workflow = job(`
+        - name: Print
+          env:
+            WHERE: \${{ matrix.prefix || '.' }}
+          run: echo "\${WHERE}"
+      `);
+
+      const root = await run(workflow, { matrix: { prefix: "" } });
+      const nested = await run(workflow, { matrix: { prefix: "apps/web/" } });
+
+      expect(root.steps[0]?.stdout).toBe(".\n");
+      expect(nested.steps[0]?.stdout).toBe("apps/web/\n");
+    });
+  });
+
+  describe("artifacts", () => {
+    it("fills in a matrix value in an artifact's name, and keeps each artifact apart", async () => {
+      const workflow = job(`
+        - name: Checkout
+          uses: actions/checkout@v1
+        - name: Write
+          run: echo "\${{ matrix.key }}" > out.txt
+        - name: Upload
+          uses: actions/upload-artifact@v1
+          with:
+            name: result-\${{ matrix.key }}
+            path: out.txt
+      `);
+      const temporaryRoot = tmpdir();
+      const artifactPrefix = join(temporaryRoot, "audit-fix-artifacts-");
+      const artifactsDir = await mkdtemp(artifactPrefix);
+
+      await run(workflow, { artifactsDir, matrix: { key: "a" } });
+      await run(workflow, { artifactsDir, matrix: { key: "b" } });
+
+      const firstPath = join(artifactsDir, "result-a", "out.txt");
+      const secondPath = join(artifactsDir, "result-b", "out.txt");
+      const first = await readFile(firstPath, "utf8");
+      const second = await readFile(secondPath, "utf8");
+      expect([first, second]).toEqual(["a\n", "b\n"]);
     });
   });
 

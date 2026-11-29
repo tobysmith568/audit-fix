@@ -38,8 +38,9 @@ const repoSchema = z.object({
   allow_merge_commit: z.boolean().optional()
 });
 
-const rootEntrySchema = z.object({ name: z.string(), type: z.string() });
-const rootEntriesSchema = z.array(rootEntrySchema);
+// Only what is read: a large repo's tree is a large response, and none of it is kept beyond the paths.
+const treeEntrySchema = z.object({ path: z.string(), type: z.string() });
+const treeSchema = z.object({ tree: z.array(treeEntrySchema), truncated: z.boolean() });
 
 const fileSchema = z.object({ content: z.string(), sha: z.string(), type: z.literal("file") });
 // A directory comes back as an array.
@@ -135,13 +136,20 @@ export const createInstallationGitHub = (
       };
     },
 
-    listRootEntries: async repo => {
-      const data = await http.requestOrNull("GET", `${repoPath(repo)}/contents`, rootEntriesSchema);
-      const entries = data ?? [];
-      return entries.map(entry => ({
-        name: entry.name,
-        type: entry.type === "file" || entry.type === "dir" ? entry.type : "other"
-      }));
+    listFiles: async (repo, branch) => {
+      const target = `${repoPath(repo)}/git/trees/${encodeURIComponent(branch)}`;
+      let data: z.output<typeof treeSchema>;
+      try {
+        data = await http.request("GET", target, treeSchema, { query: { recursive: "1" } });
+      } catch (error) {
+        // A repo with no commits at all is a 409. A branch that does not exist is a 404, which is for the caller to hear.
+        if (error instanceof GitHubError && error.status === 409) {
+          return { paths: [], truncated: false };
+        }
+        throw error;
+      }
+      const files = data.tree.filter(entry => entry.type === "blob");
+      return { paths: files.map(entry => entry.path), truncated: data.truncated };
     },
 
     getFile: async (repo, path, ref) => {

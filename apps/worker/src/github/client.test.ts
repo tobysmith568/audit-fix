@@ -157,31 +157,74 @@ describe("createInstallationGitHub", () => {
       });
     });
 
-    describe("listRootEntries", () => {
-      it("returns nothing when GitHub reports an empty repo with a 404", async () => {
-        const github = clientWith(() =>
-          jsonResponse({ message: "This repository is empty." }, 404)
-        );
+    describe("listFiles", () => {
+      it("asks for the whole tree of the branch in one request", async () => {
+        const requests: string[] = [];
+        const github = clientWith(url => {
+          requests.push(url.pathname + url.search);
+          return jsonResponse({ sha: "t", tree: [], truncated: false });
+        });
 
-        const entries = await github.listRootEntries("me/app");
+        await github.listFiles("me/app", "main");
 
-        expect(entries).toEqual([]);
+        expect(requests).toEqual(["/repos/me/app/git/trees/main?recursive=1"]);
       });
 
-      it("reports submodules and symlinks as other", async () => {
+      it("keeps files, and drops directories and submodules", async () => {
         const github = clientWith(() =>
-          jsonResponse([
-            { name: "vendor", type: "submodule" },
-            { name: "link", type: "symlink" }
-          ])
+          jsonResponse({
+            sha: "t",
+            tree: [
+              { path: "apps", type: "tree" },
+              { path: "apps/web/bun.lock", type: "blob" },
+              { path: "vendor/lib", type: "commit" },
+              { path: "bun.lock", type: "blob" }
+            ],
+            truncated: false
+          })
         );
 
-        const entries = await github.listRootEntries("me/app");
+        const listing = await github.listFiles("me/app", "main");
 
-        expect(entries).toEqual([
-          { name: "vendor", type: "other" },
-          { name: "link", type: "other" }
-        ]);
+        expect(listing).toEqual({ paths: ["apps/web/bun.lock", "bun.lock"], truncated: false });
+      });
+
+      it("passes on that GitHub truncated the listing", async () => {
+        const github = clientWith(() =>
+          jsonResponse({ sha: "t", tree: [{ path: "a", type: "blob" }], truncated: true })
+        );
+
+        const listing = await github.listFiles("me/app", "main");
+
+        expect(listing).toEqual({ paths: ["a"], truncated: true });
+      });
+
+      it("returns nothing when GitHub reports an empty repo with a 409", async () => {
+        const github = clientWith(() => jsonResponse({ message: "Git Repository is empty." }, 409));
+
+        const listing = await github.listFiles("me/app", "main");
+
+        expect(listing).toEqual({ paths: [], truncated: false });
+      });
+
+      it.each([404, 500])("fails on a %s", async status => {
+        const github = clientWith(() => jsonResponse({ message: "Nope" }, status));
+
+        const attempt = github.listFiles("me/app", "main");
+
+        await expect(attempt).rejects.toMatchObject({ status });
+      });
+
+      it("encodes a branch name with a slash", async () => {
+        const requests: string[] = [];
+        const github = clientWith(url => {
+          requests.push(url.pathname);
+          return jsonResponse({ sha: "t", tree: [], truncated: false });
+        });
+
+        await github.listFiles("me/app", "release/1");
+
+        expect(requests).toEqual(["/repos/me/app/git/trees/release%2F1"]);
       });
     });
 

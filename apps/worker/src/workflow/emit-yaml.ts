@@ -9,8 +9,14 @@ import type { ActionPin } from "./pins";
 
 export type ResolvePin = (action: string) => ActionPin;
 
+/** A step as the pipeline has it: what a package manager describes, and where the generator says it runs. */
+export interface PipelineStep extends Step {
+  /** Where a `run` step runs, relative to the checkout. */
+  workingDirectory?: string;
+}
+
 /** One step as lines of a YAML sequence item: the first line starts with "- ", the rest are aligned beneath it. */
-export const emitStep = (step: Step, resolvePin: ResolvePin): string[] => {
+export const emitStep = (step: PipelineStep, resolvePin: ResolvePin): string[] => {
   const lines: string[] = [];
   lines.push(...emitEntry("name", step.name, false));
   if (step.id !== undefined) {
@@ -25,6 +31,9 @@ export const emitStep = (step: Step, resolvePin: ResolvePin): string[] => {
   }
   if (step.with !== undefined) {
     lines.push(...emitMapping("with", step.with));
+  }
+  if (step.workingDirectory !== undefined) {
+    lines.push(...emitEntry("working-directory", step.workingDirectory, false));
   }
   if (step.run !== undefined) {
     lines.push(...emitEntry("run", step.run, true));

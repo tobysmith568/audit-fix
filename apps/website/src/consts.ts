@@ -26,7 +26,7 @@ export const docPages = {
     file: "how-it-works.md",
     title: "How audit-fix works",
     description:
-      "How audit-fix fixes vulnerable lockfiles by pull request: the generated pipeline, the token broker, when it merges, and how it keeps the pipeline current."
+      "How audit-fix fixes vulnerable lockfiles by pull request: the generated pipeline, which lockfiles it fixes, the token broker, when it merges, and how it keeps the pipeline and the list of lockfiles current."
   }
 };
 

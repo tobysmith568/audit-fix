@@ -4,7 +4,7 @@ import { fakeAppKey } from "../github/fake-app-key";
 import { FakeGitHub } from "../github/fake-github";
 import { startFakeGitHubServer, type FakeGitHubServer } from "../github/fake-github-server";
 import type { RepoRef } from "../github/github";
-import { bun } from "../package-managers/bun";
+import { packageManagers } from "../package-managers/registry";
 import { systemClock } from "../platform/clock";
 import { eventually, startWorkerDev, type WorkerDev } from "../testing/wrangler-dev";
 import { pushEvent } from "../webhooks/event-builders";
@@ -88,10 +88,10 @@ describe.skipIf(!enabled)("the Worker, running in workerd", () => {
     });
   };
 
-  /** What the Worker is meant to generate for a repo that has only a bun lockfile. */
+  /** What the Worker is meant to generate for a repo, whatever lockfiles it has. */
   const expectedPipeline = (repo: RepoRef) => {
     const cron = staggeredCron(repo);
-    return renderWorkflow([bun], { brokerUrl: worker.url, cron });
+    return renderWorkflow(packageManagers, { brokerUrl: worker.url, cron });
   };
 
   it("answers the health check, which means its configuration parsed", async () => {
@@ -153,6 +153,33 @@ describe.skipIf(!enabled)("the Worker, running in workerd", () => {
     const proposed = github.fileContent(repo, pipelinePath, proposal.headRef);
     const expected = expectedPipeline(repo);
     expect(proposed).toBe(expected);
+  });
+
+  it("lists a repo's files at any depth in one request, and writes a config that lists a nested lockfile", async () => {
+    const repo = "me/monorepo";
+    const files = {
+      "package.json": "{}",
+      "apps/web/package.json": "{}",
+      "apps/web/bun.lock": "lock"
+    };
+    github.repo(repo, { files });
+    const payload = pushEvent({
+      repo,
+      ref: "main",
+      sender: "me",
+      senderType: "User",
+      files: { added: ["apps/web/bun.lock"] }
+    });
+
+    await deliver("push", payload);
+    const proposal = await awaitSyncPullRequest(repo);
+
+    // The config is built and edited by the `yaml` library, which is what workerd has to run.
+    const config = github.fileContent(repo, ".audit-fix.yml", proposal.headRef);
+    expect(config).toContain("lockfiles:\n  - ./apps/web/bun.lock\n");
+    const pipeline = github.fileContent(repo, pipelinePath, proposal.headRef);
+    const expected = expectedPipeline(repo);
+    expect(pipeline).toBe(expected);
   });
 
   describe("POST /token", () => {

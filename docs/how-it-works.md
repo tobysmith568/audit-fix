@@ -11,7 +11,7 @@ For each repo it serves:
 3. **The Worker merges it** once every check on it is green, and deletes the branch.
 4. **The Worker keeps the pipeline file itself current**, by proposing pull requests that it never merges.
 
-Supported today: bun (`bun.lock`) and npm (`package-lock.json`), at the root of a repo. Other lockfiles are ignored: nothing is generated for them and nothing mentions them.
+Supported today: bun (`bun.lock`) and npm (`package-lock.json`), at any depth in a repo, so a monorepo can have one in each package. Other lockfiles are ignored: nothing is generated for them and nothing mentions them.
 
 ```
                             GitHub
@@ -27,22 +27,46 @@ Supported today: bun (`bun.lock`) and npm (`package-lock.json`), at the root of 
  |  scheduled      once a day, look at every installed repo              |
  +-----------------------------------------------------------------------+
 
- In each repo: .github/workflows/audit-fix.yml  (generated, self-contained)
-   <manager>-fix      read-only. Installs, runs the audit fix, emits a patch.
-   <manager>-propose  Applies the patch, gets a token from the Worker, pushes a branch.
+ In each repo: .audit-fix.yml  (which lockfiles; yours to edit)
+               .github/workflows/audit-fix.yml  (generated, self-contained)
+   plan     reads .audit-fix.yml and lists the lockfiles.
+   fix      one run for each lockfile. Read-only. Installs, runs the audit fix, emits a patch.
+   propose  one run for each lockfile. Applies the patch, gets a token from the Worker, pushes a branch.
 ```
 
 ## The pipeline in each repo
 
-The Worker generates `.github/workflows/audit-fix.yml` for each repo, so it is never written by hand. It is plain, linear YAML with no reusable workflow and nothing fetched from anywhere but a few actions pinned by commit. A repo that uses bun gets only bun steps, because all the per-manager decisions are made by the generator, in TypeScript with tests, and not in the YAML.
+The Worker generates `.github/workflows/audit-fix.yml` for each repo, so it is never written by hand. It is plain, linear YAML with no reusable workflow and nothing fetched from anywhere but a few actions pinned by commit. All the per-manager decisions are made by the generator, in TypeScript with tests, and not in the YAML.
 
-It runs on a weekday schedule (a time derived from the repo's name, so repos do not all run at once) and can be started by hand. Each supported lockfile gets its own pair of jobs, and its own branch, `chore/audit-fix/<manager>`.
+The pipeline is the same whatever lockfiles a repo has, apart from its schedule and the Worker's address. It runs on a weekday schedule (a time derived from the repo's name, so repos do not all run at once) and can be started by hand. It has a `plan` job, and a `fix` job and a `propose` job for each package manager, whose jobs are skipped when the repo has none of its lockfiles:
 
-**Two jobs, because of one GitHub rule.** `id-token: write` applies to a whole job, so any step in that job, including the install scripts of a dependency, could ask GitHub for an OIDC token and present it to the Worker. So the job that runs repo code (`fix`) has no `id-token` permission, and the job that has it (`propose`) runs no repo code: it only applies a patch, asks the Worker for a token, and pushes.
+- **`plan`** reads [`.audit-fix.yml`](#choosing-the-lockfiles) and makes a list of lockfiles for each package manager, filtering the config by file name. It only parses the file, and runs none of the repo's code. It checks very little: a file that is missing, is not YAML, or has no list of `lockfiles` fails the job, and so the run, and an entry that is not a lockfile of a manager audit-fix supports is left out.
+- **`fix`** is a job for each package manager, and runs once for each of that manager's lockfiles, as a matrix, in the lockfile's own directory. One lockfile failing does not stop the others. Each run installs, runs the package manager's audit fix, and uploads a patch of that lockfile's own files.
+- **`propose`** is the same shape: a job for each manager, and a run for each of its lockfiles. When the lockfile's patch has something in it, it applies the patch, gets a token from the Worker, and pushes a branch. The branch is named after the lockfile's path, with every run of punctuation turned into a dash: `chore/audit-fix/bun-lock` for `bun.lock` at the root, and `chore/audit-fix/apps-web-bun-lock` for `apps/web/bun.lock`. It is flat because git cannot hold both `chore/audit-fix/a` and `chore/audit-fix/a/b`.
 
-**The patch is untrusted input to `propose`.** The fix job limits the patch to the files that manager may change (for example `package.json` and `bun.lock`), and `propose` applies it with `git apply --include` for exactly those files. The merge step checks the same list again.
+**Separate jobs for fixing and proposing, because of one GitHub rule.** `id-token: write` applies to a whole job, so any step in that job, including the install scripts of a dependency, could ask GitHub for an OIDC token and present it to the Worker. So the job that runs repo code (`fix`) has no `id-token` permission, and the job that has it (`propose`) runs no repo code: it only applies a patch, asks the Worker for a token, and pushes. It also takes its lockfiles from `plan` and never from `fix`, because anything that `fix` produces came from a job that ran repo code.
+
+**The patch is untrusted input to `propose`.** Each fix run limits its patch to the files that manager may change in that directory (for example `apps/web/package.json` and `apps/web/bun.lock`), and `propose` applies it with `git apply --include` for exactly those files. A patch that carries anything else has that part ignored. The merge step checks the same thing again.
 
 **The audit fix is allowed to exit non-zero.** `bun audit fix` exits 1 when advisories remain after fixing, which is a normal outcome. Whether anything changed is decided by the diff.
+
+**Each lockfile installs in its own directory,** so the package manager reads the configuration it finds there (`bunfig.toml`, `.npmrc`). A setting that lives only at the root of the repo is not necessarily seen by an install in a subdirectory, so a lockfile in a subdirectory may need its own.
+
+## Choosing the lockfiles
+
+`.audit-fix.yml` is at the root of the repo, and lists the lockfiles to fix:
+
+```yaml
+lockfiles:
+  - ./bun.lock
+  - ./apps/web/bun.lock
+ignore:
+  - ./fixtures/bun.lock
+```
+
+Each entry is the path to a lockfile from the root of the repo. The file name says which package manager it is, and the directory is where the fix runs. The pipeline does not check a path beyond finding which package manager it is: it passes each one to commands only as a quoted value, never as part of a command, and a path that does not work fails its own run. The Worker is stricter about what it writes into the file, and only proposes paths made of letters, digits and `. _ @ + - /`. `ignore` lists lockfiles that audit-fix must never propose. The file is yours: audit-fix only edits the `lockfiles` list, and keeps your comments and any other keys as they were.
+
+The Worker proposes changes to this file when lockfiles come and go (see below), and it never merges them. A person decides which lockfiles are fixed by merging, editing or closing those pull requests.
 
 ## Tokens: the broker
 
@@ -59,12 +83,12 @@ Because the branch is pushed with an app token and not the workflow's own `GITHU
 
 ## Pull requests and merging
 
-When the pipeline pushes `chore/audit-fix/<manager>`, GitHub tells the Worker, which opens a pull request if the push came from its own bot. A person creating a branch with that name does not get one opened for them.
+When the pipeline pushes a `chore/audit-fix/` branch, GitHub tells the Worker, which opens a pull request if the push came from its own bot. A person creating a branch with that name does not get one opened for them. Which lockfile a branch is for is worked out from the files it changes, not from its name, so a branch from an older version of the pipeline, such as `chore/audit-fix/bun`, is handled the same way.
 
 The Worker merges a pull request only if all of these hold:
 
 - it is open, not a draft, from a `chore/audit-fix/` branch, opened by the app's bot, and into the default branch;
-- every changed file is one the manager is allowed to change, and none is under `.github/workflows/`;
+- every changed file is one the manager is allowed to change, all of them one package manager's, and in one directory, and none is under `.github/workflows/`;
 - at least one check ran, and every check run is successful, neutral or skipped, and the combined status is successful;
 - the commit the check ran on is the pull request's current head.
 
@@ -72,17 +96,24 @@ So **a repo needs a workflow that runs on pushes to other branches**. The Worker
 
 It merges with the first method the repo allows, from squash, then rebase, then merge commit, so there is nothing to configure. The merge names the head commit, so a branch that moved fails to merge instead of merging unreviewed code. If GitHub refuses (a required review, a protected branch), the Worker logs why and leaves the pull request for a person. Closing a pull request yourself is always fine: the next run opens a fresh one.
 
-## Keeping every repo's pipeline up to date
+## Keeping every repo's pipeline and config up to date
 
-The Worker also generates the pipeline file itself. When a repo has a supported lockfile and no `.github/workflows/audit-fix.yml`, it opens a pull request that adds one. When the file no longer matches what it would generate, it opens a pull request that restores it. When the last supported lockfile goes, it opens a pull request that removes it.
+The Worker also generates the pipeline file itself, and keeps `.audit-fix.yml` listing the right lockfiles. It compares what a repo has with what it should have, and proposes a pull request with whatever differs:
 
-**It never merges these.** Closing one declines it, and the same version is never proposed again. That is remembered without a database: the branch name, `chore/audit-fix-sync/<hash>`, is a hash of the pipeline it proposes, so a closed pull request for that branch is the record. A repo that deletes the file, or declines the proposal, stays off. If a newer proposal replaces an older one that is still open, the older one is closed with a comment and retitled `[Superseded]`, so it is never mistaken for a decline.
+- When a repo has a supported lockfile and no pipeline, the pull request adds the pipeline, and the config if that is missing or does not list the lockfiles.
+- When a lockfile is added or removed, the pull request edits the `lockfiles` list in the config, and nothing else. A lockfile that is listed and still exists is kept wherever it is, and one that has gone is taken out.
+- When the pipeline no longer matches what would be generated, the pull request restores it. The same pull request carries a config change if there is one.
+- When the last supported lockfile goes, the pull request removes the pipeline.
 
-What counts as a change is what the pipeline does. Reformatting the file, adding or removing comments, reordering keys, and a dependency bot bumping the commits that actions are pinned to are all ignored. A command, a permission, the schedule, a job, or which lockfiles it covers are not. When a proposal is raised, its content is the generator's structure and pins together, as one tested pair, even if that visibly downgrades a pin a bot had bumped.
+Lockfiles are found by looking at every file in the repo, at any depth, except in places that are not the repo's own to fix: a directory called `node_modules`, `vendor`, `fixtures`, `__fixtures__` or `testdata`, and any directory that starts with `.`. A lockfile also needs its `package.json` beside it. A lockfile you list yourself is kept even in one of those places. A repo with more than 100 lockfiles, or so many files that GitHub cannot list them all, is left alone rather than proposed a partial list, and so is one whose `.audit-fix.yml` cannot be read.
+
+**It never merges these.** Closing one declines it, and the same version is never proposed again. That is remembered without a database: the branch name, `chore/audit-fix-sync/<hash>`, is a hash of the pipeline and the lockfiles it proposes, so a closed pull request for that branch is the record. A repo that deletes the pipeline, or declines the proposal, stays off. To decline one lockfile for good without closing anything, list it under `ignore` in `.audit-fix.yml`. If a newer proposal replaces an older one that is still open, the older one is closed with a comment and retitled `[Superseded]`, so it is never mistaken for a decline.
+
+What counts as a change to the pipeline is what it does. Reformatting the file, adding or removing comments, reordering keys, and a dependency bot bumping the commits that actions are pinned to are all ignored. A command, a permission, the schedule, a job, or the Worker's address are not. When a proposal is raised, its content is the generator's structure and pins together, as one tested pair, even if that visibly downgrades a pin a bot had bumped. For the config, what counts is the set of lockfiles listed, and not how the file is laid out.
 
 It looks at a repo when:
 
-- a push to the default branch adds or removes a lockfile at the repo root, or touches the pipeline file (a lockfile that is only modified does not count, because every merged audit-fix pull request does that);
+- a push to the default branch adds or removes a lockfile at any depth, or touches the config or the pipeline file (a lockfile that is only modified does not count, because every merged audit-fix pull request does that);
 - the app is installed on an account, or given more repos;
 - once a day, for every repo of every installation. This is how a new version of the Worker reaches repos that no event has touched, and how repos that were already installed get onboarded.
 
@@ -90,7 +121,7 @@ Archived repos and forks are skipped.
 
 ## How the work is shared out
 
-A Worker on Cloudflare's free plan may make 50 requests per invocation, and looking at a repo takes four or five, or around fifteen when it opens a pull request. So nothing looks at more than one repo at a time. The daily sweep queues one job per installation, that job queues one per repo, and each repo's job runs in an invocation of its own. A failed job is retried up to three times, a minute apart.
+A Worker on Cloudflare's free plan may make 50 requests per invocation, and looking at a repo takes four or five, whatever number of lockfiles it has, or around fifteen when it opens a pull request. So nothing looks at more than one repo at a time. The daily sweep queues one job per installation, that job queues one per repo, and each repo's job runs in an invocation of its own. A failed job is retried up to three times, a minute apart.
 
 The queue is `audit-fix-sync`, and a sweep of a few dozen repos uses a few hundred of the free plan's 10,000 daily queue operations. The daily time is the `triggers.crons` entry in [wrangler.jsonc](../apps/worker/wrangler.jsonc).
 

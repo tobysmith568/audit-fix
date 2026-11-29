@@ -1,5 +1,8 @@
 import type { CheckRun, CombinedStatus, MergeMethod, PullRequest } from "../github/github";
-import { packageManagerOfBranch } from "../workflow/branch-names";
+import type { PackageManager } from "../package-managers/package-manager";
+import { packageManagers } from "../package-managers/registry";
+import { directoryOfTrackedFile } from "../targets/target";
+import { isAuditFixBranch } from "../workflow/branch-names";
 import { chooseMergeMethod } from "./choose-merge-method";
 
 /*
@@ -44,9 +47,8 @@ export const decideMerge = (facts: MergeFacts): MergeDecision => {
     return skip("the pull request is a draft");
   }
 
-  const manager = packageManagerOfBranch(pullRequest.headRef);
-  if (manager === undefined) {
-    return skip("the pull request is not from an audit-fix branch for a supported manager");
+  if (!isAuditFixBranch(pullRequest.headRef)) {
+    return skip("the pull request is not from an audit-fix branch");
   }
   if (pullRequest.authorLogin !== facts.botLogin) {
     return skip(`the pull request was opened by ${pullRequest.authorLogin}, not ${facts.botLogin}`);
@@ -67,11 +69,16 @@ export const decideMerge = (facts: MergeFacts): MergeDecision => {
       `the pull request changes ${pipelineFile}, and workflow changes are never auto-merged`
     );
   }
-  const outOfScope = facts.changedFiles.find(file => !manager.trackedFiles.includes(file));
-  if (outOfScope !== undefined) {
-    return skip(
-      `the pull request changes ${outOfScope}, which is not one of the manager's own files`
-    );
+  // The files say which manager this is, and every one of them must be that manager's, in a single directory.
+  const manager = packageManagers.find(candidate => ownsAll(candidate, facts.changedFiles));
+  if (manager === undefined) {
+    const reason = whyNoManagerOwns(facts.changedFiles);
+    return skip(reason);
+  }
+  const directoryList = facts.changedFiles.map(file => directoryOfTrackedFile(manager, file));
+  const directories = new Set(directoryList);
+  if (directories.size > 1) {
+    return skip("the pull request changes files in more than one directory");
   }
 
   if (facts.checkRuns.length === 0) {
@@ -100,3 +107,20 @@ export const decideMerge = (facts: MergeFacts): MergeDecision => {
 };
 
 const skip = (reason: string): MergeDecision => ({ kind: "skip", reason });
+
+const ownsAll = (manager: PackageManager, files: readonly string[]): boolean => {
+  return files.every(file => directoryOfTrackedFile(manager, file) !== null);
+};
+
+const isAnyManagersFile = (file: string): boolean => {
+  return packageManagers.some(manager => directoryOfTrackedFile(manager, file) !== null);
+};
+
+/** Either some file is no manager's at all, or the files are each some manager's but not all of one. */
+const whyNoManagerOwns = (files: readonly string[]): string => {
+  const stray = files.find(file => !isAnyManagersFile(file));
+  if (stray === undefined) {
+    return "the pull request changes the files of more than one package manager";
+  }
+  return `the pull request changes ${stray}, which is not one of the manager's own files`;
+};

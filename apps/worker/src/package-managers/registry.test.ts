@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { detectPackageManagers, findPackageManager, packageManagers } from "./registry";
+import { findPackageManager, managerOfLockfile, packageManagers } from "./registry";
 
 describe("package manager registry", () => {
   describe("every registered manager", () => {
@@ -64,37 +64,25 @@ describe("package manager registry", () => {
     });
   });
 
-  describe("detectPackageManagers", () => {
-    it("detects a manager from its lockfile", () => {
-      const detected = detectPackageManagers(["package.json", "bun.lock", "README.md"]);
+  describe("managerOfLockfile", () => {
+    it("finds the manager that owns a lockfile name", () => {
+      const manager = managerOfLockfile("package-lock.json");
 
-      const ids = detected.map(manager => manager.id);
-      expect(ids).toEqual(["bun"]);
-    });
-
-    it("detects every manager present, in registry order", () => {
-      const detected = detectPackageManagers(["package-lock.json", "bun.lock"]);
-
-      const ids = detected.map(manager => manager.id);
-      expect(ids).toEqual(["bun", "npm"]);
-    });
-
-    it("detects nothing when there is no supported lockfile", () => {
-      const detected = detectPackageManagers(["package.json", "README.md"]);
-
-      expect(detected).toEqual([]);
+      expect(manager?.id).toBe("npm");
     });
 
     it("does not recognise lockfiles of managers we do not support", () => {
-      const detected = detectPackageManagers(["pnpm-lock.yaml", "yarn.lock", "bun.lockb"]);
+      const names = ["pnpm-lock.yaml", "yarn.lock", "bun.lockb"];
 
-      expect(detected).toEqual([]);
+      const found = names.map(name => managerOfLockfile(name));
+
+      expect(found).toEqual([undefined, undefined, undefined]);
     });
 
     it("matches whole file names only", () => {
-      const detected = detectPackageManagers(["my-bun.lock", "bun.lock.bak"]);
+      const found = [managerOfLockfile("my-bun.lock"), managerOfLockfile("bun.lock.bak")];
 
-      expect(detected).toEqual([]);
+      expect(found).toEqual([undefined, undefined]);
     });
   });
 });

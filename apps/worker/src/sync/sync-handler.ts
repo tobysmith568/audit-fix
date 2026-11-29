@@ -7,8 +7,8 @@ import {
   type RepoRef
 } from "../github/github";
 import { installationClientFor } from "../github/installation-access";
-import { detectPackageManagers } from "../package-managers/registry";
 import type { Logger } from "../platform/logger";
+import { repoConfigPath } from "../repo-config/repo-config";
 import { syncBranchPrefix } from "../workflow/branch-names";
 import { staggeredCron } from "../workflow/cron";
 import { pipelinePath } from "../workflow/pipeline-path";
@@ -64,17 +64,18 @@ export const syncRepo = async (
   }
 
   const settings = await github.getRepoSettings(repo);
-  const entries = await github.listRootEntries(repo);
-  const rootFiles = entries.filter(entry => entry.type === "file").map(entry => entry.name);
-  const managers = detectPackageManagers(rootFiles);
-  const file = await github.getFile(repo, pipelinePath);
+  const listing = await github.listFiles(repo, settings.defaultBranch);
+  const pipeline = await github.getFile(repo, pipelinePath);
+  const config = await github.getFile(repo, repoConfigPath);
 
   const plan = planSync({
     repo,
     archived: settings.archived,
     fork: settings.fork,
-    managers,
-    currentContent: file?.content ?? null,
+    paths: listing.paths,
+    truncated: listing.truncated,
+    pipelineContent: pipeline?.content ?? null,
+    configContent: config?.content ?? null,
     render: { brokerUrl: deps.config.publicUrl, cron: staggeredCron(repo) }
   });
   if (plan.kind === "skip") {
@@ -100,7 +101,7 @@ export const syncRepo = async (
     github,
     repo,
     defaultBranch: settings.defaultBranch,
-    fileSha: file?.sha,
+    fileShas: { [pipelinePath]: pipeline?.sha, [repoConfigPath]: config?.sha },
     logger
   });
 };
@@ -109,8 +110,8 @@ interface ProposeContext {
   github: InstallationGitHub;
   repo: RepoRef;
   defaultBranch: string;
-  /** The blob SHA of the pipeline file on the default branch, when there is one. */
-  fileSha: string | undefined;
+  /** The blob SHA of each file the sync writes, as it is on the default branch, when it is there. */
+  fileShas: Record<string, string | undefined>;
   logger: Logger;
 }
 
@@ -152,7 +153,7 @@ const propose = async (
     throw error;
   }
 
-  await writePipeline(decision, context);
+  await writeFiles(decision, context);
 
   let created: { number: number };
   try {
@@ -178,30 +179,33 @@ const propose = async (
   }
 };
 
-const writePipeline = async (
+const writeFiles = async (
   decision: Extract<SyncDecision, { kind: "open" }>,
   context: ProposeContext
 ): Promise<void> => {
   const { github, repo } = context;
-  if (decision.content === null) {
-    if (context.fileSha === undefined) {
-      throw new Error("Cannot remove a pipeline file that does not exist");
+  for (const file of decision.files) {
+    const sha = context.fileShas[file.path];
+    if (file.content === null) {
+      if (sha === undefined) {
+        throw new Error(`Cannot remove ${file.path}, which does not exist`);
+      }
+      await github.deleteFile(repo, {
+        path: file.path,
+        message: file.message,
+        branch: decision.branch,
+        sha
+      });
+      continue;
     }
-    await github.deleteFile(repo, {
-      path: pipelinePath,
-      message: decision.commitMessage,
+    await github.putFile(repo, {
+      path: file.path,
+      content: file.content,
+      message: file.message,
       branch: decision.branch,
-      sha: context.fileSha
+      ...(sha === undefined ? {} : { sha })
     });
-    return;
   }
-  await github.putFile(repo, {
-    path: pipelinePath,
-    content: decision.content,
-    message: decision.commitMessage,
-    branch: decision.branch,
-    ...(context.fileSha === undefined ? {} : { sha: context.fileSha })
-  });
 };
 
 /**

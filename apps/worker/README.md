@@ -14,7 +14,8 @@ Run these from this directory, or from the repo root, where turbo runs them acro
 | `bun run test:integration` | Also runs the suites that need a network and the real package managers.           |
 | `bun run smoke`            | Boots the real Worker in workerd through `wrangler dev` with fakes on localhost.  |
 | `bun run build`            | Bundles the Worker the way a deploy does, without deploying, and prints its size. |
+| `bun run deploy`           | `wrangler deploy`, to redeploy the Worker once it is set up.                      |
 | `bun run typecheck`        | `tsc --noEmit`                                                                    |
 | `bun run lint`             | ESLint, with warnings treated as failures.                                        |
 
-Deploying is done by `bun setup` from the repo root, which also creates the GitHub App and the secrets. See the [quickstart](../../docs/quickstart.md).
+The first deploy is done by `bun setup` from the repo root, which also creates the GitHub App and the secrets. See the [quickstart](../../docs/quickstart.md).

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { bun } from "../package-managers/bun";
+import { packageManagers } from "../package-managers/registry";
 import { createAppHarness, type AppHarness } from "../testing/app-harness";
 import { installationEvent, installationRepositoriesEvent } from "../webhooks/event-builders";
 import { staggeredCron } from "../workflow/cron";
@@ -102,11 +103,14 @@ describe("the sweep, the queue and the installation webhooks", () => {
       for (const name of ["me/a", "me/b"] as const) {
         harness.github.repo(name, lockfileRepo);
         // Each repo has the pipeline an earlier version of the Worker generated, for a different broker.
-        const earlier = renderWorkflow([bun], {
+        const earlier = renderWorkflow(packageManagers, {
           brokerUrl: "https://old-address.example.workers.dev",
           cron: staggeredCron(name)
         });
-        harness.github.seedFiles(name, { [pipelinePath]: earlier });
+        harness.github.seedFiles(name, {
+          [pipelinePath]: earlier,
+          ".audit-fix.yml": "lockfiles:\n  - ./bun.lock\n"
+        });
       }
 
       await harness.sweep();

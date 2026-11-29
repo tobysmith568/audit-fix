@@ -23,11 +23,11 @@ export interface Step {
 export interface PackageManager {
   /** Used in job and branch names, for example "bun". */
   readonly id: string;
-  /** The file whose presence at a repo root means the repo uses this manager, for example "bun.lock". */
+  /** The file name of this manager's lockfile, in whatever directory it is, for example "bun.lock". */
   readonly lockfile: string;
   /**
-   * The only files a fix is allowed to change. The pipeline's patch is restricted to them, it is applied
-   * with only them included, and a PR touching anything else is never auto-merged.
+   * The only files a fix is allowed to change, as names within the lockfile's directory. The pipeline's patch is
+   * restricted to them, it is applied with only them included, and a PR touching anything else is never auto-merged.
    */
   readonly trackedFiles: readonly string[];
   /** Installs the tool itself on the runner. */

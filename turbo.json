@@ -26,6 +26,11 @@
       "cache": false,
       "outputs": []
     },
+    "deploy": {
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]
+    },
     "dev": {
       "cache": false,
       "persistent": true

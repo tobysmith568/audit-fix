@@ -1,6 +1,6 @@
 import type { PullRequest } from "../github/github";
 import type { PushActivity } from "../webhooks/events";
-import { packageManagerOfBranch } from "../workflow/branch-names";
+import { isAuditFixBranch } from "../workflow/branch-names";
 
 /*
  * Whether a push should become a pull request. Every push to every branch of every installed repo arrives here,
@@ -29,11 +29,8 @@ export const screenBranch = (push: PushActivity): PushScreen => {
   if (push.branch === null) {
     return { kind: "skip", reason: "the push is not to a branch" };
   }
-  if (packageManagerOfBranch(push.branch) === undefined) {
-    return {
-      kind: "skip",
-      reason: "the branch is not an audit-fix branch for a supported manager"
-    };
+  if (!isAuditFixBranch(push.branch)) {
+    return { kind: "skip", reason: "the branch is not an audit-fix branch" };
   }
   if (push.deleted) {
     return { kind: "skip", reason: "the branch was deleted" };

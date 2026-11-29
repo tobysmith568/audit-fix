@@ -45,7 +45,7 @@ App names are unique across GitHub. If "Audit Fix" is taken, GitHub asks you to 
 
 ## After it finishes
 
-Within a minute of installing the app, each repo it can see that has a `bun.lock` or `package-lock.json` gets a pull request, "Add the audit-fix pipeline". **Merge it** to switch audit-fix on for that repo. It is never merged for you, and closing it declines it for good.
+Within a minute of installing the app, each repo it can see that has a `bun.lock` or `package-lock.json` gets a pull request, "Add the audit-fix pipeline". It adds the pipeline, and `.audit-fix.yml` with the lockfiles it found, wherever in the repo they are. **Merge it** to switch audit-fix on for that repo. It is never merged for you, and closing it declines it for good. If there is a lockfile you do not want fixed, list it under `ignore:` in `.audit-fix.yml` (see [choosing the lockfiles](how-it-works.md#choosing-the-lockfiles)).
 
 Once it is merged, the pipeline runs on weekday mornings. To see it work straight away, run it by hand: Actions, Audit fix, Run workflow. When it fixes something, the app opens a pull request, and merges it when the repo's checks pass. The repo needs a workflow that runs on pushes, because the app never merges a pull request that nothing has checked.
 

@@ -1,24 +1,22 @@
-import type { PackageManager } from "../package-managers/package-manager";
-import { findPackageManager } from "../package-managers/registry";
-
-/** Every audit-fix branch starts with this, so PRs for them can be recognised by their head branch. */
+/**
+ * Every audit-fix branch starts with this, so PRs for them can be recognised by their head branch. What follows is
+ * the key of the lockfile it fixes, for example "chore/audit-fix/apps-web-bun-lock".
+ */
 export const auditFixBranchPrefix = "chore/audit-fix/";
 
-/** The branch the pipeline pushes for a package manager, for example "chore/audit-fix/bun". */
-export const auditFixBranch = (packageManagerId: string): string => {
-  return `${auditFixBranchPrefix}${packageManagerId}`;
-};
+/** What follows the prefix: letters, digits and dashes, which is all a key is made of. */
+const keyShape = /^[A-Za-z0-9-]+$/;
 
 /**
- * The package manager an audit-fix branch belongs to, or undefined for any other branch, including one that
- * has the prefix but names a manager we do not support.
+ * Whether a branch is shaped like one the pipeline pushes. The name says nothing the files do not (it is the path of
+ * the lockfile), so what a pull request from it may change is decided from the files, not from the name.
  */
-export const packageManagerOfBranch = (branch: string): PackageManager | undefined => {
+export const isAuditFixBranch = (branch: string): boolean => {
   if (!branch.startsWith(auditFixBranchPrefix)) {
-    return undefined;
+    return false;
   }
-  const id = branch.slice(auditFixBranchPrefix.length);
-  return findPackageManager(id);
+  const key = branch.slice(auditFixBranchPrefix.length);
+  return keyShape.test(key);
 };
 
 /** Every pipeline sync branch starts with this. It is a different prefix from the audit-fix branches, not a child of it. */

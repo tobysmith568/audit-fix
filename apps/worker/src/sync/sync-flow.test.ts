@@ -3,6 +3,7 @@ import { format } from "prettier";
 import { bun } from "../package-managers/bun";
 import { npm } from "../package-managers/npm";
 import type { PackageManager } from "../package-managers/package-manager";
+import { packageManagers } from "../package-managers/registry";
 import { createAppHarness, type AppHarness } from "../testing/app-harness";
 import { checkSuiteEvent, pushEvent, type PushOptions } from "../webhooks/event-builders";
 import { staggeredCron } from "../workflow/cron";
@@ -22,11 +23,26 @@ describe("keeping a repo's pipeline up to date", () => {
     return harness;
   };
 
-  /** What the Worker would generate for the repo: the pipeline it is meant to have. */
-  const generated = (harness: AppHarness, managers: PackageManager[]): string => {
+  /** What the Worker would generate for the repo: the pipeline it is meant to have, whatever lockfiles it has. */
+  const generated = (harness: AppHarness): string => {
     const brokerUrl = harness.config.publicUrl;
     const cron = staggeredCron(repoName);
-    return renderWorkflow(managers, { brokerUrl, cron });
+    return renderWorkflow(packageManagers, { brokerUrl, cron });
+  };
+
+  /** A config that lists these lockfiles, as paths from the repo root. */
+  const configListing = (...lockfiles: string[]): string => {
+    return `lockfiles:\n${lockfiles.map(path => `  - ./${path}`).join("\n")}\n`;
+  };
+  const configOf = (harness: AppHarness, branch?: string) => {
+    return harness.github.fileContent(repoName, ".audit-fix.yml", branch);
+  };
+  /** Puts the pipeline and a config for these lockfiles in place, so the repo is in order. */
+  const putInOrder = (harness: AppHarness, lockfiles: string[]): void => {
+    harness.github.seedFiles(repoName, {
+      [pipelinePath]: generated(harness),
+      ".audit-fix.yml": configListing(...lockfiles)
+    });
   };
 
   /** A person pushes to the default branch; the webhook is delivered and the queue worked through. */
@@ -68,31 +84,23 @@ describe("keeping a repo's pipeline up to date", () => {
     const calls = harness.github.callsTo("createPullRequest");
     expect(calls).toHaveLength(count);
   };
-  /** The text is what would be generated for these managers. */
-  const expectGenerated = (
-    harness: AppHarness,
-    actual: string | undefined,
-    managers: PackageManager[]
-  ) => {
-    const expected = generated(harness, managers);
+  /** The text is what would be generated. */
+  const expectGenerated = (harness: AppHarness, actual: string | undefined) => {
+    const expected = generated(harness);
     expect(actual).toBe(expected);
   };
-  /** The pipeline on the default branch is what would be generated, or (with undefined) is absent. */
-  const expectMainPipeline = (harness: AppHarness, managers: PackageManager[] | undefined) => {
+  /** The pipeline on the default branch is what would be generated, or (with false) is absent. */
+  const expectMainPipeline = (harness: AppHarness, present: boolean) => {
     const actual = mainFile(harness);
-    if (managers === undefined) {
+    if (!present) {
       expect(actual).toBeUndefined();
       return;
     }
-    expectGenerated(harness, actual, managers);
+    expectGenerated(harness, actual);
   };
-  const expectBranchPipeline = (
-    harness: AppHarness,
-    branch: string | undefined,
-    managers: PackageManager[]
-  ) => {
+  const expectBranchPipeline = (harness: AppHarness, branch: string | undefined) => {
     const actual = harness.github.fileContent(repoName, pipelinePath, branch);
-    expectGenerated(harness, actual, managers);
+    expectGenerated(harness, actual);
   };
 
   /** A lockfile appears on the default branch, and the webhook for it arrives. */
@@ -118,8 +126,8 @@ describe("keeping a repo's pipeline up to date", () => {
         authorLogin: harness.github.botLogin
       });
       expect(pr?.headRef).toMatch(/^chore\/audit-fix-sync\/[0-9a-f]{8}$/);
-      expectGenerated(harness, onBranch, [bun]);
-      expectMainPipeline(harness, undefined);
+      expectGenerated(harness, onBranch);
+      expectMainPipeline(harness, false);
     });
 
     it("tells the reader what it is, and how to decline it", async () => {
@@ -140,7 +148,7 @@ describe("keeping a repo's pipeline up to date", () => {
 
       const [pr] = syncPullRequests(harness);
       const onBranch = harness.github.fileContent(repoName, pipelinePath, pr?.headRef);
-      expectGenerated(harness, onBranch, [bun, npm]);
+      expectGenerated(harness, onBranch);
     });
 
     it("acts with a token for that repo alone, that can write the workflows directory", async () => {
@@ -167,11 +175,14 @@ describe("keeping a repo's pipeline up to date", () => {
       expect(harness.queue.sent).toEqual([]);
     });
 
-    it("does nothing for a lockfile that is only in a subdirectory", async () => {
+    it("does nothing for a lockfile in a place that is never searched", async () => {
       const harness = await setUp();
-      harness.github.seedFiles(repoName, { "packages/a/bun.lock": "x" });
+      harness.github.seedFiles(repoName, {
+        "node_modules/dep/package.json": "{}",
+        "node_modules/dep/bun.lock": "x"
+      });
 
-      await pushToMain(harness, { files: { added: ["packages/a/bun.lock"] } });
+      await pushToMain(harness, { files: { added: ["node_modules/dep/bun.lock"] } });
 
       expect(harness.queue.sent).toEqual([]);
       expectSyncPrs(harness, 0);
@@ -215,6 +226,201 @@ describe("keeping a repo's pipeline up to date", () => {
     });
   });
 
+  describe("lockfiles at any depth", () => {
+    const nested = "apps/web";
+    const nestedFiles = (directory: string, lockfile: string): Record<string, string> => ({
+      [`${directory}/package.json`]: "{}",
+      [`${directory}/${lockfile}`]: "lock"
+    });
+
+    it("onboards a repo whose only lockfile is in a subdirectory, listing it in the config", async () => {
+      const harness = await setUp();
+      const files = nestedFiles(nested, bun.lockfile);
+      harness.github.seedFiles(repoName, files);
+
+      await pushToMain(harness, { files: { added: Object.keys(files) } });
+
+      const [pr] = syncPullRequests(harness);
+      expect(pr?.title).toBe("Add the audit-fix pipeline");
+      expectBranchPipeline(harness, pr?.headRef);
+      const firstActual = configOf(harness, pr?.headRef);
+      expect(firstActual).toContain(`lockfiles:\n  - ./${nested}/${bun.lockfile}\n`);
+      expect(pr?.body).toContain(`- \`${nested}/${bun.lockfile}\``);
+      expectMainPipeline(harness, false);
+      const secondActual = configOf(harness);
+      expect(secondActual).toBeUndefined();
+    });
+
+    it("proposes a config edit, and nothing else, for a lockfile added to a repo that is in order", async () => {
+      const harness = await setUp({ files: lockfilesOf([bun]) });
+      putInOrder(harness, [bun.lockfile]);
+      const files = nestedFiles(nested, npm.lockfile);
+      harness.github.seedFiles(repoName, files);
+
+      await pushToMain(harness, { files: { added: Object.keys(files) } });
+
+      const [pr] = syncPullRequests(harness);
+      expect(pr?.title).toBe("Update the lockfiles audit-fix fixes");
+      const actual = configOf(harness, pr?.headRef);
+      expect(actual).toBe(`lockfiles:\n  - ./${bun.lockfile}\n  - ./${nested}/${npm.lockfile}\n`);
+      const pipelineOnBranch = harness.github.fileContent(repoName, pipelinePath, pr?.headRef);
+      const pipelineOnMain = mainFile(harness);
+      expect(pipelineOnBranch).toBe(pipelineOnMain);
+      expect(pr?.body).toContain(`this pull request adds \`${nested}/${npm.lockfile}\``);
+      expect(pr?.body).toContain("`ignore:`");
+    });
+
+    it("keeps a person's comments and other entries when it edits the config", async () => {
+      const harness = await setUp({ files: lockfilesOf([bun]) });
+      harness.github.seedFiles(repoName, {
+        [pipelinePath]: generated(harness),
+        ".audit-fix.yml":
+          "# mine\nlockfiles:\n  - ./bun.lock # the main one\nignore:\n  - ./legacy/bun.lock\n"
+      });
+      const files = nestedFiles(nested, bun.lockfile);
+      harness.github.seedFiles(repoName, files);
+
+      await pushToMain(harness, { files: { added: Object.keys(files) } });
+
+      const [pr] = syncPullRequests(harness);
+      const actual = configOf(harness, pr?.headRef);
+      expect(actual).toBe(
+        "# mine\nlockfiles:\n  - ./bun.lock # the main one\n  - ./apps/web/bun.lock\nignore:\n  - ./legacy/bun.lock\n"
+      );
+    });
+
+    it("takes a lockfile that has gone out of the config", async () => {
+      const files = nestedFiles(nested, bun.lockfile);
+      const harness = await setUp({ files: { ...lockfilesOf([bun]), ...files } });
+      putInOrder(harness, [bun.lockfile, `${nested}/${bun.lockfile}`]);
+      harness.github.seedFiles(repoName, { [`${nested}/${bun.lockfile}`]: null });
+
+      await pushToMain(harness, { files: { removed: [`${nested}/${bun.lockfile}`] } });
+
+      const [pr] = syncPullRequests(harness);
+      const actual = configOf(harness, pr?.headRef);
+      expect(actual).toBe(`lockfiles:\n  - ./${bun.lockfile}\n`);
+      expect(pr?.body).toContain(`it removes \`${nested}/${bun.lockfile}\``);
+    });
+
+    it("removes the pipeline when the last lockfile, nested or not, has gone", async () => {
+      const files = nestedFiles(nested, bun.lockfile);
+      const harness = await setUp({ files });
+      putInOrder(harness, [`${nested}/${bun.lockfile}`]);
+      harness.github.seedFiles(repoName, { [`${nested}/${bun.lockfile}`]: null });
+
+      await pushToMain(harness, { files: { removed: [`${nested}/${bun.lockfile}`] } });
+
+      const [pr] = syncPullRequests(harness);
+      expect(pr).toMatchObject({
+        title: "Remove the audit-fix pipeline",
+        headRef: removalBranch()
+      });
+    });
+
+    it("does not propose a lockfile the config ignores", async () => {
+      const harness = await setUp({ files: lockfilesOf([bun]) });
+      harness.github.seedFiles(repoName, {
+        [pipelinePath]: generated(harness),
+        ".audit-fix.yml": `lockfiles:\n  - ./${bun.lockfile}\nignore:\n  - ./${nested}/${bun.lockfile}\n`
+      });
+      const files = nestedFiles(nested, bun.lockfile);
+      harness.github.seedFiles(repoName, files);
+
+      await pushToMain(harness, { files: { added: Object.keys(files) } });
+
+      expectSyncPrs(harness, 0);
+    });
+
+    it("does not propose a lockfile in a fixtures directory, but keeps one the config lists there", async () => {
+      const fixture = nestedFiles("test/fixtures/app", bun.lockfile);
+      const harness = await setUp({ files: { ...lockfilesOf([bun]), ...fixture } });
+      putInOrder(harness, [bun.lockfile]);
+
+      await harness.sweep();
+      await harness.runQueue();
+      expectSyncPrs(harness, 0);
+
+      harness.github.seedFiles(repoName, {
+        ".audit-fix.yml": configListing(bun.lockfile, `test/fixtures/app/${bun.lockfile}`)
+      });
+      await harness.sweep();
+      await harness.runQueue();
+      expectSyncPrs(harness, 0);
+    });
+
+    it("proposes nothing, and says why, when the config is not valid", async () => {
+      const harness = await setUp({ files: lockfilesOf([bun]) });
+      harness.github.seedFiles(repoName, {
+        [pipelinePath]: generated(harness),
+        ".audit-fix.yml": "lockfiles: [unclosed\n"
+      });
+
+      await harness.sweep();
+      await harness.runQueue();
+
+      expectSyncPrs(harness, 0);
+      const reasons = harness.logger
+        .find("info", "sync skipped")
+        .map(entry => String(entry.fields["reason"]));
+      expect(reasons[0]).toContain(".audit-fix.yml is not valid YAML");
+    });
+
+    it("proposes nothing when GitHub cannot list all of the repo's files", async () => {
+      const harness = await setUp({ files: lockfilesOf([bun]) });
+      harness.github.limitFileListings(1);
+
+      await harness.sweep();
+      await harness.runQueue();
+
+      expectSyncPrs(harness, 0);
+      const reasons = harness.logger
+        .find("info", "sync skipped")
+        .map(entry => String(entry.fields["reason"]));
+      expect(reasons).toContain("the repository has too many files for GitHub to list in full");
+    });
+
+    it("proposes nothing for a repo with more lockfiles than it handles", async () => {
+      const files: Record<string, string> = { "package.json": "{}" };
+      for (let index = 0; index < 101; index += 1) {
+        const directoryFiles = nestedFiles(`p${index}`, bun.lockfile);
+        Object.assign(files, directoryFiles);
+      }
+      const harness = await setUp({ files });
+
+      await harness.sweep();
+      await harness.runQueue();
+
+      expectSyncPrs(harness, 0);
+    });
+
+    it("is moved along by a push that only touches the config", async () => {
+      const harness = await setUp({ files: lockfilesOf([bun]) });
+      putInOrder(harness, [bun.lockfile]);
+      harness.github.seedFiles(repoName, {
+        ".audit-fix.yml": configListing(bun.lockfile, "gone/bun.lock")
+      });
+
+      await pushToMain(harness, { files: { modified: [".audit-fix.yml"] } });
+
+      const [pr] = syncPullRequests(harness);
+      const actual = configOf(harness, pr?.headRef);
+      expect(actual).toBe(`lockfiles:\n  - ./${bun.lockfile}\n`);
+    });
+
+    it("leaves one pull request when the same push is delivered twice", async () => {
+      const harness = await setUp();
+      const files = nestedFiles(nested, bun.lockfile);
+      harness.github.seedFiles(repoName, files);
+      await pushToMain(harness, { files: { added: Object.keys(files) } }, "delivery-1");
+
+      await pushToMain(harness, { files: { added: Object.keys(files) } }, "delivery-1");
+
+      expectSyncPrs(harness, 1);
+      expectCreated(harness, 1);
+    });
+  });
+
   describe("never merging what it proposes", () => {
     it("leaves a pipeline pull request open however green its checks and whoever opened it", async () => {
       const harness = await setUp();
@@ -229,7 +435,7 @@ describe("keeping a repo's pipeline up to date", () => {
       const merges = harness.github.callsTo("mergePullRequest");
       expect(merges).toEqual([]);
       expectOpenSyncPrs(harness, 1);
-      expectMainPipeline(harness, undefined);
+      expectMainPipeline(harness, false);
     });
   });
 
@@ -288,7 +494,7 @@ describe("keeping a repo's pipeline up to date", () => {
 
       const open = openSyncPullRequests(harness);
       expect(open).toHaveLength(1);
-      expectBranchPipeline(harness, open[0]?.headRef, [bun]);
+      expectBranchPipeline(harness, open[0]?.headRef);
     });
   });
 
@@ -343,7 +549,7 @@ describe("keeping a repo's pipeline up to date", () => {
       await harness.runQueue();
 
       expectSyncPrs(harness, 1);
-      expectMainPipeline(harness, undefined);
+      expectMainPipeline(harness, false);
     });
   });
 
@@ -352,7 +558,8 @@ describe("keeping a repo's pipeline up to date", () => {
       const harness = await setUp({
         files: lockfilesOf(managerList)
       });
-      harness.github.seedFiles(repoName, { [pipelinePath]: generated(harness, managerList) });
+      const lockfiles = managerList.map(manager => manager.lockfile);
+      putInOrder(harness, lockfiles);
       return harness;
     };
     const editPipeline = async (harness: AppHarness, edit: (text: string) => string) => {
@@ -369,7 +576,7 @@ describe("keeping a repo's pipeline up to date", () => {
       const [pr] = syncPullRequests(harness);
       const onBranch = harness.github.fileContent(repoName, pipelinePath, pr?.headRef);
       expect(pr).toMatchObject({ title: "Update the audit-fix pipeline", state: "open" });
-      expectGenerated(harness, onBranch, [bun]);
+      expectGenerated(harness, onBranch);
       const current = mainFile(harness);
       expect(current).toContain("--verbose");
     });
@@ -399,7 +606,7 @@ describe("keeping a repo's pipeline up to date", () => {
       expectSyncPrs(harness, 0);
       const skips = harness.logger.find("info", "sync skipped");
       const reasons = skips.map(entry => entry.fields["reason"]);
-      expect(reasons).toContain("the pipeline is up to date");
+      expect(reasons).toContain("the pipeline and the config are up to date");
     });
 
     it("proposes nothing for a pipeline that is exactly right", async () => {
@@ -422,7 +629,7 @@ describe("keeping a repo's pipeline up to date", () => {
       await pushToMain(harness, { files: { added: [pipelinePath] } });
 
       expectSyncPrs(harness, 1);
-      expectMainPipeline(harness, [bun]);
+      expectMainPipeline(harness, true);
     });
 
     it("proposes again when a merged pull request's pipeline has drifted since", async () => {
@@ -455,7 +662,7 @@ describe("keeping a repo's pipeline up to date", () => {
 
       const [newest] = syncPullRequests(harness);
       expect(newest?.state).toBe("open");
-      expectBranchPipeline(harness, newest?.headRef, [bun]);
+      expectBranchPipeline(harness, newest?.headRef);
     });
 
     it("does not propose the same restoration twice while the first is open", async () => {
@@ -481,14 +688,16 @@ describe("keeping a repo's pipeline up to date", () => {
       expectOpenSyncPrs(harness, 0);
     });
 
-    it("extends the pipeline to a lockfile that is added later", async () => {
+    it("extends the config to a lockfile that is added later, and leaves the pipeline as it is", async () => {
       const harness = await withPipeline([bun]);
 
       await addLockfile(harness, npm.lockfile);
 
       const [pr] = syncPullRequests(harness);
-      expect(pr?.title).toBe("Update the audit-fix pipeline");
-      expectBranchPipeline(harness, pr?.headRef, [bun, npm]);
+      expect(pr?.title).toBe("Update the lockfiles audit-fix fixes");
+      const actual = configOf(harness, pr?.headRef);
+      expect(actual).toBe(`lockfiles:\n  - ./${bun.lockfile}\n  - ./${npm.lockfile}\n`);
+      expectBranchPipeline(harness, pr?.headRef);
     });
 
     it("replaces an out-of-date open proposal with a new one, and closes the old one saying so", async () => {
@@ -502,7 +711,7 @@ describe("keeping a repo's pipeline up to date", () => {
       const comments = harness.github.commentsOn(repoName, bunOnly?.number ?? 0);
       expect(open).toHaveLength(1);
       expect(open[0]?.number).not.toBe(bunOnly?.number);
-      expectBranchPipeline(harness, open[0]?.headRef, [bun, npm]);
+      expectBranchPipeline(harness, open[0]?.headRef);
       expect(comments).toEqual([
         `Superseded by #${open[0]?.number}, which proposes the current version of the pipeline.`
       ]);
@@ -538,7 +747,7 @@ describe("keeping a repo's pipeline up to date", () => {
       const open = openSyncPullRequests(harness);
       expect(afterRemoval).toHaveLength(1);
       expect(open).toHaveLength(1);
-      expectBranchPipeline(harness, open[0]?.headRef, [bun, npm]);
+      expectBranchPipeline(harness, open[0]?.headRef);
     });
 
     it("still opens the new proposal when closing the old one fails", async () => {
@@ -557,7 +766,7 @@ describe("keeping a repo's pipeline up to date", () => {
   describe("when the last lockfile goes", () => {
     const withBunPipeline = async () => {
       const harness = await setUp({ files: { "package.json": "{}", [bun.lockfile]: "lock" } });
-      harness.github.seedFiles(repoName, { [pipelinePath]: generated(harness, [bun]) });
+      putInOrder(harness, [bun.lockfile]);
       return harness;
     };
     const removeLockfile = async (harness: AppHarness) => {
@@ -578,17 +787,22 @@ describe("keeping a repo's pipeline up to date", () => {
         headRef: removalBranch()
       });
       expect(onBranch).toBeUndefined();
-      expectMainPipeline(harness, [bun]);
+      expectMainPipeline(harness, true);
     });
 
-    it("proposes nothing when another supported lockfile remains", async () => {
+    it("keeps the pipeline and updates the config when another supported lockfile remains", async () => {
       const harness = await withBunPipeline();
       harness.github.seedFiles(repoName, { [npm.lockfile]: "{}" });
 
       await removeLockfile(harness);
 
       const [pr] = syncPullRequests(harness);
-      expect(pr?.title).toBe("Update the audit-fix pipeline");
+      expect(pr?.title).toBe("Update the lockfiles audit-fix fixes");
+      const pipelineOnBranch = harness.github.fileContent(repoName, pipelinePath, pr?.headRef);
+      const pipelineOnMain = mainFile(harness);
+      expect(pipelineOnBranch).toBe(pipelineOnMain);
+      const actual = configOf(harness, pr?.headRef);
+      expect(actual).toBe(`lockfiles:\n  - ./${npm.lockfile}\n`);
     });
 
     it("never proposes the removal again once it was closed", async () => {
@@ -616,7 +830,7 @@ describe("keeping a repo's pipeline up to date", () => {
       await addLockfile(harness, bun.lockfile);
 
       const open = openSyncPullRequests(harness);
-      expectMainPipeline(harness, undefined);
+      expectMainPipeline(harness, false);
       expect(open).toHaveLength(1);
       expect(open[0]?.title).toBe("Add the audit-fix pipeline");
     });
@@ -694,7 +908,7 @@ describe("keeping a repo's pipeline up to date", () => {
       expect(leftover).toHaveLength(1);
       expectSyncPrs(harness, 1);
       const [pr] = syncPullRequests(harness);
-      expectBranchPipeline(harness, pr?.headRef, [bun]);
+      expectBranchPipeline(harness, pr?.headRef);
     });
 
     it("does not throw when the installation is gone, because there is nothing to retry", async () => {
@@ -719,7 +933,26 @@ describe("keeping a repo's pipeline up to date", () => {
 
     it("a repo that is already in order costs a handful", async () => {
       const harness = await setUp({ files: { "package.json": "{}", [bun.lockfile]: "lock" } });
-      harness.github.seedFiles(repoName, { [pipelinePath]: generated(harness, [bun]) });
+      putInOrder(harness, [bun.lockfile]);
+      await harness.queue.send({ kind: "sync-repo", repo: repoName, installationId: 1001 });
+
+      const requests = await requestsFor(harness);
+
+      expect(requests).toBeLessThanOrEqual(5);
+    });
+
+    it("costs no more for a repo with many lockfiles, because all of its files come in one request", async () => {
+      const directories = Array.from({ length: 30 }, (_, index) => `packages/p${index}`);
+      const files: Record<string, string> = { "package.json": "{}", [bun.lockfile]: "lock" };
+      for (const directory of directories) {
+        files[`${directory}/package.json`] = "{}";
+        files[`${directory}/${bun.lockfile}`] = "lock";
+      }
+      const harness = await setUp({ files });
+      putInOrder(harness, [
+        bun.lockfile,
+        ...directories.map(directory => `${directory}/${bun.lockfile}`)
+      ]);
       await harness.queue.send({ kind: "sync-repo", repo: repoName, installationId: 1001 });
 
       const requests = await requestsFor(harness);

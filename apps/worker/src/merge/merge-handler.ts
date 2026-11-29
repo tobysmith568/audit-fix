@@ -9,7 +9,7 @@ import {
 import { installationClientFor } from "../github/installation-access";
 import type { Logger } from "../platform/logger";
 import type { CheckActivity } from "../webhooks/events";
-import { packageManagerOfBranch } from "../workflow/branch-names";
+import { isAuditFixBranch } from "../workflow/branch-names";
 import { decideMerge } from "./decide-merge";
 
 /*
@@ -43,7 +43,7 @@ export const handleChecks = async (activity: CheckActivity, deps: MergeDeps): Pr
     source: activity.source
   });
 
-  const branches = activity.branches.filter(branch => packageManagerOfBranch(branch) !== undefined);
+  const branches = activity.branches.filter(isAuditFixBranch);
   if (branches.length === 0) {
     logger.debug("checks ignored", { reason: "the commit heads no audit-fix branch" });
     return;

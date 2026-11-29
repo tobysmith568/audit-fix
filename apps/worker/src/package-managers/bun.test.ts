@@ -21,7 +21,10 @@ describe("bun", () => {
     const steps = bun.installSteps();
 
     expect(steps).toEqual([
-      { name: "Install dependencies", run: "bun install --frozen-lockfile --ignore-scripts" }
+      {
+        name: "Install dependencies",
+        run: "bun install --frozen-lockfile --ignore-scripts"
+      }
     ]);
   });
 

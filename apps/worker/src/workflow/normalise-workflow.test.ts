@@ -127,7 +127,7 @@ describe("normaliseWorkflow", () => {
     });
 
     it("notices a changed condition", () => {
-      const changed = original.replace("if: steps.diff.outputs.changed == 'true'", "if: always()");
+      const changed = original.replace("if: steps.patch.outputs.changed == 'true'", "if: always()");
 
       const isDifferent = differs(changed);
 
@@ -135,7 +135,7 @@ describe("normaliseWorkflow", () => {
     });
 
     it("notices a renamed job", () => {
-      const changed = original.replace(/bun-fix/g, "bun-repair");
+      const changed = original.replace("  bun-fix:", "  bun-repair:");
 
       const isDifferent = differs(changed);
 
@@ -144,8 +144,8 @@ describe("normaliseWorkflow", () => {
 
     it("notices an added step", () => {
       const changed = original.replace(
-        "      - name: Install dependencies\n        run: bun install",
-        "      - name: Extra\n        run: echo hi\n\n      - name: Install dependencies\n        run: bun install"
+        "      - name: Create patch\n",
+        "      - name: Extra\n        run: echo hi\n\n      - name: Create patch\n"
       );
 
       const isDifferent = differs(changed);

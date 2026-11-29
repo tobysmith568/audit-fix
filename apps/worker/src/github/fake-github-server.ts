@@ -96,15 +96,19 @@ const routes: Route[] = [
   },
   {
     method: "GET",
-    pattern: /^\/contents\/?$/,
-    handle: async ({ github, repo }) => {
-      const entries = await github.listRootEntries(repo);
-      if (entries.length === 0) {
-        // A repo with no commits has no contents; GitHub reports that as a 404.
-        return json(404, { message: "This repository is empty." });
+    pattern: /^\/git\/trees\/([^/]+)$/,
+    handle: async ({ github, repo, params, url }) => {
+      const branch = decodeURIComponent(params[0] ?? "");
+      if (url.searchParams.get("recursive") !== "1") {
+        return json(422, { message: "The fake serves only recursive trees." });
       }
-      const body = entries.map(entry => ({ name: entry.name, type: entry.type }));
-      return json(200, body);
+      const listing = await github.listFiles(repo, branch);
+      if (listing.paths.length === 0) {
+        // No commits (or no files in them): GitHub reports an empty repo as a 409.
+        return json(409, { message: "Git Repository is empty." });
+      }
+      const tree = listing.paths.map(path => ({ path, type: "blob", mode: "100644" }));
+      return json(200, { sha: "tree", tree, truncated: listing.truncated });
     }
   },
   {

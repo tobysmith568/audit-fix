@@ -18,7 +18,15 @@ export const faq: { question: string; answer: AnswerPart[] }[] = [
   {
     question: "Which package managers does it support?",
     answer: [
-      "bun (bun.lock) and npm (package-lock.json), with the lockfile at the root of the repo. Other lockfiles are ignored."
+      "bun (bun.lock) and npm (package-lock.json), with a lockfile at any depth in the repo, so a monorepo can have one in each package. Other lockfiles are ignored."
+    ]
+  },
+  {
+    question: "Can I stop it fixing a lockfile?",
+    answer: [
+      "Yes. Which lockfiles it fixes are listed in .audit-fix.yml at the root of your repo, and any lockfile you list under ignore: is never proposed. audit-fix only ever proposes changes to that file as a pull request, and keeps your comments and other keys. ",
+      { href: "/docs/how-it-works#choosing-the-lockfiles", text: "How the lockfiles are chosen" },
+      "."
     ]
   },
   {

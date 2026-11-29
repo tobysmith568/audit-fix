@@ -13,9 +13,9 @@ export const findPackageManager = (id: string): PackageManager | undefined => {
 };
 
 /**
- * The managers whose lockfile is among the given root file names, in registry order.
+ * The manager that owns a lockfile of this exact file name, for example "bun.lock", wherever in a repo it is.
  * Lockfiles we do not support (for example pnpm-lock.yaml) are simply not recognised.
  */
-export const detectPackageManagers = (rootFileNames: readonly string[]): PackageManager[] => {
-  return packageManagers.filter(manager => rootFileNames.includes(manager.lockfile));
+export const managerOfLockfile = (fileName: string): PackageManager | undefined => {
+  return packageManagers.find(manager => manager.lockfile === fileName);
 };

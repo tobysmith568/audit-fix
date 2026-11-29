@@ -26,13 +26,27 @@ describe("pushRequestsSync", () => {
   };
 
   describe("syncs when a push to the default branch", () => {
-    it.each([["bun.lock"], ["package-lock.json"]])("adds the lockfile %s", lockfile => {
+    it.each([
+      ["bun.lock"],
+      ["package-lock.json"],
+      ["packages/app/bun.lock"],
+      ["a/b/c/d/package-lock.json"]
+    ])("adds the lockfile %s", lockfile => {
       const result = changing({ added: [lockfile] });
       expect(result).toEqual({ kind: "sync" });
     });
 
-    it.each([["bun.lock"], ["package-lock.json"]])("removes the lockfile %s", lockfile => {
-      const result = changing({ removed: [lockfile] });
+    it.each([["bun.lock"], ["package-lock.json"], ["packages/app/bun.lock"]])(
+      "removes the lockfile %s",
+      lockfile => {
+        const result = changing({ removed: [lockfile] });
+        expect(result).toEqual({ kind: "sync" });
+      }
+    );
+
+    it.each([["added"], ["removed"], ["modified"]] as const)("%s the config file", kind => {
+      const result = changing({ [kind]: [".audit-fix.yml"] });
+
       expect(result).toEqual({ kind: "sync" });
     });
 
@@ -76,7 +90,11 @@ describe("pushRequestsSync", () => {
     });
 
     it.each([
-      ["a lockfile in a subdirectory", "packages/app/bun.lock"],
+      ["a lockfile in a place that is never searched", "node_modules/dep/bun.lock"],
+      ["a lockfile in a vendored directory", "packages/vendor/lib/package-lock.json"],
+      ["a lockfile in a fixture directory", "test/fixtures/app/bun.lock"],
+      ["a lockfile in a hidden directory", ".cache/bun.lock"],
+      ["a config file that is not at the root", "docs/.audit-fix.yml"],
       ["a lockfile for a manager we do not support", "pnpm-lock.yaml"],
       ["a legacy binary lockfile", "bun.lockb"],
       ["another workflow", ".github/workflows/ci.yml"],
@@ -119,7 +137,8 @@ describe("pushRequestsSync", () => {
 
       expect(result).toEqual({
         kind: "skip",
-        reason: "no lockfile was added or removed, and the pipeline file was not touched"
+        reason:
+          "no lockfile was added or removed, and neither the pipeline nor the config was touched"
       });
     });
   });

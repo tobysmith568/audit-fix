@@ -12,6 +12,7 @@
     "github-app": "bun apps/github-app/src/cli.ts",
     "dev": "turbo run dev",
     "build": "turbo run build",
+    "deploy": "turbo run deploy",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
     "test": "turbo run test",

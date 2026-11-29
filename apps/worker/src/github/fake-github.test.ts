@@ -136,13 +136,23 @@ describe("FakeGitHub", () => {
       await expect(second).rejects.toMatchObject({ status: 502 });
     });
 
+    it("can be made to truncate file listings, as GitHub does for a huge repo", async () => {
+      const fake = new FakeGitHub();
+      fake.repo("me/app", { files: { a: "1", b: "2", c: "3" } });
+      fake.limitFileListings(2);
+
+      const listing = await fake.listFiles("me/app", "main");
+
+      expect(listing).toEqual({ paths: ["a", "b"], truncated: true });
+    });
+
     it("callsTo filters by method", async () => {
       const fake = new FakeGitHub();
       fake.repo("me/app");
       await fake.getRepoSettings("me/app");
-      await fake.listRootEntries("me/app");
+      await fake.listFiles("me/app", "main");
 
-      const calls = fake.callsTo("listRootEntries");
+      const calls = fake.callsTo("listFiles");
 
       expect(calls).toHaveLength(1);
     });

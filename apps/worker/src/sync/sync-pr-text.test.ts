@@ -1,18 +1,30 @@
 import { describe, expect, it } from "bun:test";
-import { bun } from "../package-managers/bun";
-import { npm } from "../package-managers/npm";
-import { syncPullRequestText, type SyncChange } from "./sync-pr-text";
+import { syncPullRequestText, type SyncChange, type SyncSummary } from "./sync-pr-text";
 
 describe("syncPullRequestText", () => {
   /** Built from its code point, so that this file itself contains none. */
   const emDash = String.fromCodePoint(0x2014);
 
+  const summary = (overrides: Partial<SyncSummary> = {}): SyncSummary => ({
+    change: "create",
+    pipeline: true,
+    added: [],
+    removed: [],
+    lockfiles: ["bun.lock"],
+    ...overrides
+  });
   const changes: SyncChange[] = ["create", "update", "remove"];
+  /** The text for a summary that differs from the usual one in what is given. */
+  const textFor = (overrides: Partial<SyncSummary> = {}) => {
+    const full = summary(overrides);
+    return syncPullRequestText(full);
+  };
 
   it("has a distinct title and commit message for each kind of change", () => {
-    const titles = changes.map(change => syncPullRequestText(change, [bun]).title);
-    const messages = changes.map(change => syncPullRequestText(change, [bun]).commitMessage);
+    const texts = changes.map(change => textFor({ change }));
 
+    const titles = texts.map(text => text.title);
+    const messages = texts.map(text => text.commitMessage);
     expect(new Set(titles).size).toBe(3);
     expect(new Set(messages).size).toBe(3);
   });
@@ -20,45 +32,82 @@ describe("syncPullRequestText", () => {
   it.each(changes)(
     "tells the reader that a %s pull request is never merged automatically and how to decline it",
     change => {
-      const { body } = syncPullRequestText(change, [bun]);
+      const { body } = textFor({ change });
 
       expect(body).toContain("never merged automatically");
       expect(body).toContain("Closing it declines it");
     }
   );
 
-  it("names the file it changes", () => {
-    const { body } = syncPullRequestText("create", [bun]);
+  it("names the pipeline file it adds", () => {
+    const { body } = textFor();
 
     expect(body).toContain("`.github/workflows/audit-fix.yml`");
   });
 
-  it("names every lockfile the pipeline covers", () => {
-    const { body } = syncPullRequestText("create", [bun, npm]);
+  it("lists every lockfile that will be fixed, with its path", () => {
+    const { body } = textFor({ lockfiles: ["bun.lock", "apps/web/package-lock.json"] });
 
-    expect(body).toContain(`\`${bun.lockfile}\``);
-    expect(body).toContain(`\`${npm.lockfile}\``);
+    expect(body).toContain("- `bun.lock`");
+    expect(body).toContain("- `apps/web/package-lock.json`");
   });
 
-  it("explains an update by what the pipeline covers, and that formatting and pins are not changes", () => {
-    const { body } = syncPullRequestText("update", [bun]);
+  it("names the config it adds along with the pipeline, and explains how to ignore a lockfile", () => {
+    const { body } = textFor({ added: ["bun.lock"] });
 
-    expect(body).toContain("no longer matches");
-    expect(body).toContain(
-      "Formatting, comments and the versions that actions are pinned to do not count"
-    );
+    expect(body).toContain("`.audit-fix.yml`");
+    expect(body).toContain("`ignore:`");
+  });
+
+  describe("an update", () => {
+    it("explains a pipeline change by what the generator would make, and that formatting and pins are not changes", () => {
+      const { title, body } = textFor({ change: "update" });
+
+      expect(title).toBe("Update the audit-fix pipeline");
+      expect(body).toContain("no longer matches");
+      expect(body).toContain(
+        "Formatting, comments and the versions that actions are pinned to do not count"
+      );
+    });
+
+    it("explains a config change by the lockfiles it adds, and says how to stop a lockfile being proposed", () => {
+      const { title, body } = textFor({
+        change: "update",
+        pipeline: false,
+        added: ["apps/web/bun.lock"]
+      });
+
+      expect(title).toBe("Update the lockfiles audit-fix fixes");
+      expect(body).toContain("this pull request adds `apps/web/bun.lock`");
+      expect(body).toContain("`ignore:`");
+      expect(body).not.toContain("no longer matches");
+    });
+
+    it("explains a config change by the lockfiles it removes", () => {
+      const { body } = textFor({ change: "update", pipeline: false, removed: ["old/bun.lock"] });
+
+      expect(body).toContain("it removes `old/bun.lock`, which no longer exists");
+    });
+
+    it("says so when it changes both files", () => {
+      const { title, body } = textFor({ change: "update", added: ["a/bun.lock"] });
+
+      expect(title).toBe("Update the audit-fix pipeline and lockfiles");
+      expect(body).toContain("`.github/workflows/audit-fix.yml` and `.audit-fix.yml`");
+    });
   });
 
   it("explains a removal by there being nothing left to fix, and that it comes back with a lockfile", () => {
-    const { body } = syncPullRequestText("remove", []);
+    const { body } = textFor({ change: "remove", lockfiles: [] });
 
     expect(body).toContain("no longer has a lockfile");
     expect(body).toContain("adding the pipeline back");
   });
 
   it.each(changes)("never uses an em dash, in %s text", change => {
-    const text = syncPullRequestText(change, [bun, npm]);
+    const text = textFor({ change, added: ["a/bun.lock"], removed: ["b/bun.lock"] });
 
-    expect(`${text.title}${text.body}${text.commitMessage}`).not.toContain(emDash);
+    const everything = `${text.title}${text.body}${text.commitMessage}${text.configCommitMessage}`;
+    expect(everything).not.toContain(emDash);
   });
 });

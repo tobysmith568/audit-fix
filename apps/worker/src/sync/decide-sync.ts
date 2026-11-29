@@ -1,33 +1,55 @@
 import type { PullRequest, RepoRef } from "../github/github";
-import type { PackageManager } from "../package-managers/package-manager";
+import { packageManagers } from "../package-managers/registry";
+import { editRepoConfig, newRepoConfig } from "../repo-config/edit-repo-config";
+import { parseRepoConfig, repoConfigPath } from "../repo-config/repo-config";
+import { desiredTargets, recognised } from "../targets/desired-targets";
+import { lockfilePath } from "../targets/target";
 import { syncBranch } from "../workflow/branch-names";
 import { normaliseWorkflow } from "../workflow/normalise-workflow";
+import { pipelinePath } from "../workflow/pipeline-path";
 import { renderWorkflow, type RenderSettings } from "../workflow/render-workflow";
 import { shortHash } from "../workflow/short-hash";
-import { isSuperseded, syncPullRequestText, type SyncChange } from "./sync-pr-text";
+import {
+  isSuperseded,
+  syncPullRequestText,
+  type SyncChange,
+  type SyncSummary
+} from "./sync-pr-text";
 
 /*
- * Deciding whether a repo's pipeline needs a pull request, in two steps with a read of the repo's sync history
- * between them, because most repos need nothing and should not pay for the history:
+ * Deciding whether a repo needs a pull request to its pipeline or its config, in two steps with a read of the
+ * repo's sync history between them, because most repos need nothing and should not pay for the history:
  *
- *   planSync    what should the pipeline be, and is it? Needs only the repo's files.
+ *   planSync    what should the pipeline and the config be, and are they? Needs only the repo's files.
  *   decideSync  given what has happened before, should a pull request be opened for that change?
  *
- * Pipeline changes are only ever proposed, never merged. The branch of a proposal is named after the version it
- * proposes, so that a version a person has declined (by closing its pull request) can be recognised through the
- * API alone and never proposed again.
+ * Changes are only ever proposed, never merged. The branch of a proposal is named after the version it proposes (the
+ * pipeline, and the lockfiles to fix), so that a version a person has declined (by closing its pull request) can be
+ * recognised through the API alone and never proposed again.
  */
 
 export interface RepoFacts {
   repo: RepoRef;
   archived: boolean;
   fork: boolean;
-  /** The managers whose lockfiles are at the repo root. */
-  managers: readonly PackageManager[];
+  /** Every file on the default branch. */
+  paths: readonly string[];
+  /** True when GitHub could not list every file, so `paths` may be missing some. */
+  truncated: boolean;
   /** The pipeline file on the default branch, or null when it is absent. */
-  currentContent: string | null;
+  pipelineContent: string | null;
+  /** The config file on the default branch, or null when it is absent. */
+  configContent: string | null;
   /** What the generated pipeline needs to know about the repo. */
   render: RenderSettings;
+}
+
+/** A file a proposal writes. A null content deletes the file. */
+export interface PlannedFile {
+  path: string;
+  content: string | null;
+  /** The message of the commit that writes it. */
+  message: string;
 }
 
 export type SyncPlan =
@@ -37,9 +59,9 @@ export type SyncPlan =
       change: SyncChange;
       /** The branch this version of the change lives on. */
       branch: string;
-      /** The file's new content, or null when the change removes it. */
-      content: string | null;
-      managers: readonly PackageManager[];
+      /** The files that differ from the repo's, in the order they are written. */
+      files: PlannedFile[];
+      summary: SyncSummary;
     };
 
 type SyncPullRequest = Pick<PullRequest, "number" | "title" | "headRef" | "state" | "merged">;
@@ -60,10 +82,9 @@ export type SyncDecision =
       kind: "open";
       change: SyncChange;
       branch: string;
-      content: string | null;
+      files: PlannedFile[];
       title: string;
       body: string;
-      commitMessage: string;
       /** Open sync pull requests for other versions, which this one replaces. */
       supersede: { number: number; title: string }[];
     };
@@ -84,32 +105,81 @@ export const planSync = (facts: RepoFacts): SyncPlan => {
   if (facts.fork) {
     return { kind: "skip", reason: "the repository is a fork" };
   }
+  if (facts.truncated) {
+    return {
+      kind: "skip",
+      reason: "the repository has too many files for GitHub to list in full"
+    };
+  }
 
-  if (facts.managers.length === 0) {
-    if (facts.currentContent === null) {
+  const parsed = parseRepoConfig(facts.configContent);
+  if (parsed.kind === "invalid") {
+    return { kind: "skip", reason: parsed.reason };
+  }
+  const desired = desiredTargets({
+    paths: facts.paths,
+    listed: parsed.config.lockfiles,
+    ignored: parsed.config.ignore
+  });
+  if (desired.kind === "skip") {
+    return { kind: "skip", reason: desired.reason };
+  }
+  const lockfiles = desired.targets.map(lockfilePath);
+
+  if (lockfiles.length === 0) {
+    if (facts.pipelineContent === null) {
       return { kind: "skip", reason: "there is no supported lockfile and no pipeline" };
     }
+    const summary: SyncSummary = {
+      change: "remove",
+      pipeline: true,
+      added: [],
+      removed: [],
+      lockfiles
+    };
+    const text = syncPullRequestText(summary);
     return {
       kind: "change",
       change: "remove",
       branch: removalBranch(),
-      content: null,
-      managers: facts.managers
+      files: [{ path: pipelinePath, content: null, message: text.commitMessage }],
+      summary
     };
   }
 
-  const desired = renderWorkflow(facts.managers, facts.render);
-  const desiredForm = normaliseWorkflow(desired);
-  const hash = shortHash(desiredForm);
-  const branch = syncBranch(hash);
+  const desiredPipeline = renderWorkflow(packageManagers, facts.render);
+  const desiredForm = normaliseWorkflow(desiredPipeline);
+  const pipelineChanged =
+    facts.pipelineContent === null || !sameMeaning(facts.pipelineContent, desiredForm);
 
-  if (facts.currentContent === null) {
-    return { kind: "change", change: "create", branch, content: desired, managers: facts.managers };
+  const configured = recognised(parsed.config.lockfiles).map(lockfilePath);
+  const added = lockfiles.filter(path => !configured.includes(path));
+  const removed = configured.filter(path => !lockfiles.includes(path));
+  const configChanged = added.length > 0 || removed.length > 0;
+
+  if (!pipelineChanged && !configChanged) {
+    return { kind: "skip", reason: "the pipeline and the config are up to date" };
   }
-  if (sameMeaning(facts.currentContent, desiredForm)) {
-    return { kind: "skip", reason: "the pipeline is up to date" };
+
+  const change: SyncChange = facts.pipelineContent === null ? "create" : "update";
+  const summary: SyncSummary = { change, pipeline: pipelineChanged, added, removed, lockfiles };
+  const text = syncPullRequestText(summary);
+  const files: PlannedFile[] = [];
+  if (pipelineChanged) {
+    files.push({ path: pipelinePath, content: desiredPipeline, message: text.commitMessage });
   }
-  return { kind: "change", change: "update", branch, content: desired, managers: facts.managers };
+  if (configChanged) {
+    const content =
+      facts.configContent === null
+        ? newRepoConfig(lockfiles)
+        : editRepoConfig(facts.configContent, { add: added, remove: removed });
+    files.push({ path: repoConfigPath, content, message: text.configCommitMessage });
+  }
+
+  const version = `${desiredForm}\n---\n${[...lockfiles].sort().join("\n")}`;
+  const versionHash = shortHash(version);
+  const branch = syncBranch(versionHash);
+  return { kind: "change", change, branch, files, summary };
 };
 
 export const decideSync = (
@@ -127,7 +197,7 @@ export const decideSync = (
     return { kind: "skip", reason: blocked };
   }
 
-  const text = syncPullRequestText(plan.change, plan.managers);
+  const text = syncPullRequestText(plan.summary);
   const supersede = history.openSyncPullRequests
     .filter(pr => pr.headRef !== plan.branch)
     .map(pr => ({ number: pr.number, title: pr.title }));
@@ -135,10 +205,9 @@ export const decideSync = (
     kind: "open",
     change: plan.change,
     branch: plan.branch,
-    content: plan.content,
+    files: plan.files,
     title: text.title,
     body: text.body,
-    commitMessage: text.commitMessage,
     supersede
   };
 };

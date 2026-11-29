@@ -126,6 +126,22 @@ describe("merging audit-fix pull requests", () => {
       expectMerged(harness, number);
     });
 
+    it("one for a lockfile in a subdirectory, from the branch made for that directory", async () => {
+      const harness = await setUp();
+      const { number, headSha } = openFix(harness, {
+        branch: "chore/audit-fix/apps-web-bun-lock",
+        files: { "apps/web/bun.lock": "lock v2", "apps/web/package.json": '{"a":1}' }
+      });
+
+      await deliver(harness, headSha, { branch: "chore/audit-fix/apps-web-bun-lock" });
+
+      expectMerged(harness, number);
+      expectFile(harness, "apps/web/bun.lock", "lock v2");
+      expectFile(harness, "bun.lock", "lock v1");
+      const branches = harness.github.branchNames("me/app");
+      expect(branches).toEqual(["main"]);
+    });
+
     it("one that changes package.json too, as when an exact pin is bumped", async () => {
       const harness = await setUp();
       const { number, headSha } = openFix(harness, {
@@ -308,10 +324,24 @@ describe("merging audit-fix pull requests", () => {
       );
     });
 
-    it("it changes the other manager's lockfile", async () => {
+    it("it changes the lockfiles of two directories at once", async () => {
+      const harness = await setUp();
+      const { number, headSha } = openFix(harness, {
+        branch: "chore/audit-fix/apps-web-bun-lock",
+        files: { "apps/web/bun.lock": "lock v2", "apps/api/bun.lock": "lock v2" }
+      });
+
+      await deliver(harness, headSha, { branch: "chore/audit-fix/apps-web-bun-lock" });
+
+      expectOpen(harness, number);
+      expectNotMergedBecause(harness, "more than one directory");
+    });
+
+    it("it changes the lockfiles of two package managers at once", async () => {
       await refusesToMerge(
-        harness => openFix(harness, { files: { "package-lock.json": "{}" } }),
-        "package-lock.json"
+        harness =>
+          openFix(harness, { files: { "bun.lock": "lock v2", "package-lock.json": "{}" } }),
+        "more than one package manager"
       );
     });
   });

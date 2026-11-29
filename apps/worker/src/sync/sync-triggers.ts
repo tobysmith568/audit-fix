@@ -1,4 +1,5 @@
-import { packageManagers } from "../package-managers/registry";
+import { repoConfigPath } from "../repo-config/repo-config";
+import { isCandidateLockfile } from "../targets/find-targets";
 import type { PushActivity } from "../webhooks/events";
 import { pipelinePath } from "../workflow/pipeline-path";
 
@@ -6,8 +7,8 @@ import { pipelinePath } from "../workflow/pipeline-path";
  * Whether a push is one that could change what a repo's pipeline should be. Every push to every branch arrives,
  * and almost none of them matter, so this looks only at what the payload already says.
  *
- * A push to the default branch matters when it adds or removes a lockfile at the repo root (the pipeline's job set
- * follows the lockfiles) or touches the pipeline file itself (it may have drifted). Changing a lockfile does not
+ * A push to the default branch matters when it adds or removes a lockfile at any depth (the config's list follows
+ * the lockfiles), or touches the config or the pipeline file (either may have drifted). Changing a lockfile does not
  * matter: every merged audit-fix pull request does that.
  */
 
@@ -25,18 +26,17 @@ export const pushRequestsSync = (push: PushActivity): SyncTrigger => {
     return { kind: "sync" };
   }
 
-  const lockfiles = packageManagers.map(manager => manager.lockfile);
   const addedOrRemoved = [...push.changes.added, ...push.changes.removed];
-  if (addedOrRemoved.some(path => lockfiles.includes(path))) {
+  if (addedOrRemoved.some(isCandidateLockfile)) {
     return { kind: "sync" };
   }
 
   const touched = [...push.changes.added, ...push.changes.removed, ...push.changes.modified];
-  if (touched.includes(pipelinePath)) {
+  if (touched.includes(pipelinePath) || touched.includes(repoConfigPath)) {
     return { kind: "sync" };
   }
   return {
     kind: "skip",
-    reason: "no lockfile was added or removed, and the pipeline file was not touched"
+    reason: "no lockfile was added or removed, and neither the pipeline nor the config was touched"
   };
 };

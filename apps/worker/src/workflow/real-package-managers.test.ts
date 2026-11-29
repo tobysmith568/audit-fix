@@ -5,13 +5,16 @@ import { join } from "node:path";
 import { bun } from "../package-managers/bun";
 import { npm } from "../package-managers/npm";
 import type { PackageManager } from "../package-managers/package-manager";
+import { lockfilePath } from "../targets/target";
+import { targetKey } from "../targets/target-key";
 import { renderWorkflow } from "./render-workflow";
 import { createRepoDirectory, runJob, type JobResult } from "./run-workflow-steps";
 
 /**
  * Runs the generated jobs against the real package managers and the live advisory database, on a project
- * that depends on a version of lodash with known vulnerabilities. It needs a network and the real tools, so
- * it only runs when asked for:  INTEGRATION=1 bun test src/workflow/real-package-managers.test.ts
+ * that depends on a version of lodash with known vulnerabilities, with its lockfile at the root and in a
+ * subdirectory. It needs a network and the real tools, so it only runs when asked for:
+ *   INTEGRATION=1 bun test src/workflow/real-package-managers.test.ts
  */
 const enabled = process.env["INTEGRATION"] === "1";
 
@@ -26,55 +29,76 @@ describe.skipIf(!enabled)("generated jobs, run against the real package managers
     }
   });
 
-  /** A project pinned to a vulnerable lodash, with a lockfile made by the real tool. */
-  const vulnerableProject = async (manager: PackageManager) => {
+  /** A project pinned to a vulnerable lodash, in the given directory, with a lockfile made by the real tool. */
+  const vulnerableProject = async (manager: PackageManager, directory: string) => {
     const files = projects[manager.id];
     if (!files) {
       throw new Error(`No integration fixture for ${manager.id}`);
     }
-    const repo = await createRepoDirectory(files.manifest);
+    const prefix = directory === "" ? "" : `${directory}/`;
+    const manifest: Record<string, string> = {};
+    for (const [name, content] of Object.entries(files.manifest)) {
+      manifest[`${prefix}${name}`] = content;
+    }
+    const repo = await createRepoDirectory(manifest);
     disposers.push(repo.dispose);
-    await runIn(repo.path, files.makeLockfile);
+    const projectDirectory = directory === "" ? repo.path : join(repo.path, directory);
+    await runIn(projectDirectory, files.makeLockfile);
     return repo;
   };
 
-  const fixAndPropose = async (manager: PackageManager) => {
-    const repo = await vulnerableProject(manager);
+  const fixAndPropose = async (manager: PackageManager, directory: string) => {
+    const repo = await vulnerableProject(manager, directory);
     const workflow = renderWorkflow([manager], settings);
     const temporaryRoot = tmpdir();
     const artifactPrefix = join(temporaryRoot, "audit-fix-artifacts-");
     const artifactsDir = await mkdtemp(artifactPrefix);
+    const target = { manager, directory };
+    const leg = { prefix: directory === "" ? "" : `${directory}/`, key: targetKey(target) };
+    const plan = { outputs: { [manager.id]: JSON.stringify([leg]) } };
 
-    const fix = await runJob({ workflow, job: `${manager.id}-fix`, repo: repo.path, artifactsDir });
+    const fix = await runJob({
+      workflow,
+      job: `${manager.id}-fix`,
+      repo: repo.path,
+      artifactsDir,
+      matrix: leg,
+      needs: { plan }
+    });
     const propose = await runJob({
       workflow,
       job: `${manager.id}-propose`,
       repo: repo.path,
       artifactsDir,
-      needs: { [`${manager.id}-fix`]: { outputs: { changed: fix.outputs["changed"] ?? "" } } },
+      matrix: leg,
+      needs: { plan },
       stopBefore: "Get token"
     });
     disposers.push(fix.dispose, propose.dispose);
-    return { fix, propose };
+    return { fix, propose, target };
   };
 
   for (const manager of [bun, npm]) {
-    it(
-      `${manager.id}: fixes a vulnerable lodash, and the patch applies to a fresh checkout`,
-      async () => {
-        const { fix, propose } = await fixAndPropose(manager);
+    for (const directory of ["", "apps/web"]) {
+      const where = directory === "" ? "at the root" : `in ${directory}`;
 
-        const patch = await readWorkspaceFile(fix, "audit-fix.patch");
-        const lockfileInPropose = await readWorkspaceFile(propose, manager.lockfile);
-        const lockfileInFix = await readWorkspaceFile(fix, manager.lockfile);
-        expect(fix.conclusion).toBe("success");
-        expect(fix.outputs).toEqual({ changed: "true" });
-        expect(patch).toContain(manager.lockfile);
-        expect(propose.conclusion).toBe("success");
-        expect(lockfileInPropose).toBe(lockfileInFix);
-      },
-      minutes
-    );
+      it(
+        `${manager.id} ${where}: fixes a vulnerable lodash, and the patch applies to a fresh checkout`,
+        async () => {
+          const { fix, propose, target } = await fixAndPropose(manager, directory);
+
+          const lockfile = lockfilePath(target);
+          const patch = await readWorkspaceFile(fix, "audit-fix.patch");
+          const fixed = await readWorkspaceFile(fix, lockfile);
+          const applied = await readWorkspaceFile(propose, lockfile);
+          expect(fix.conclusion).toBe("success");
+          expect(patch).toContain(lockfile);
+          expect(propose.conclusion).toBe("success");
+          expect(applied).toBe(fixed);
+        },
+        minutes
+      );
+    }
   }
 });
 
@@ -96,7 +120,7 @@ const projects: Record<string, ProjectFiles> = {
   }
 };
 
-const runIn = async (directory: string, command: string): Promise<void> => {
+const runIn = async (directory: string, command: string): Promise<undefined> => {
   const subprocess = Bun.spawn(["bash", "-c", command], {
     cwd: directory,
     stdout: "pipe",
@@ -107,6 +131,7 @@ const runIn = async (directory: string, command: string): Promise<void> => {
   if (exitCode !== 0) {
     throw new Error(`"${command}" failed with ${exitCode}: ${stderr}`);
   }
+  return undefined;
 };
 
 const readWorkspaceFile = async (result: JobResult, file: string): Promise<string> => {

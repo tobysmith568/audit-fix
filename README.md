@@ -1,13 +1,13 @@
 # audit-fix
 
-A GitHub App, run as a Cloudflare Worker, that keeps your repos' lockfiles free of known vulnerabilities. It runs your package manager's own audit fix over the whole lockfile, so everything fixable lands in one pull request and not one per package. It supports bun (`bun.lock`) and npm (`package-lock.json`) lockfiles at the root of a repo. There is a website, with the docs, at [audit-fix.tobythe.dev](https://audit-fix.tobythe.dev).
+A GitHub App, run as a Cloudflare Worker, that keeps your repos' lockfiles free of known vulnerabilities. It runs your package manager's own audit fix over the whole lockfile, so everything fixable lands in one pull request and not one per package. It supports bun (`bun.lock`) and npm (`package-lock.json`) lockfiles at any depth in a repo. There is a website, with the docs, at [audit-fix.tobythe.dev](https://audit-fix.tobythe.dev).
 
 For each repo it serves, it:
 
 1. **Generates a self-contained pipeline**, `.github/workflows/audit-fix.yml`, that runs the package manager's own audit fix on a schedule, in GitHub Actions. The fix never runs in the Worker.
 2. **Brokers a short-lived token** to that pipeline (exchanged for the run's GitHub OIDC token, scoped to the one repo), so the pipeline can push a branch without any secret stored in the repo.
 3. **Opens a pull request** for the branch the pipeline pushed, and **merges it** once every check on it is green.
-4. **Keeps the pipeline file itself current** by proposing pull requests that it never merges. Closing one declines that version for good.
+4. **Keeps the pipeline file itself current**, and `.audit-fix.yml`, the repo's own list of the lockfiles to fix, by proposing pull requests that it never merges. Closing one declines that version for good.
 
 Nothing a repo's pipeline needs is hosted by anyone but you: you create your own GitHub App and deploy your own copy of the Worker. The pipeline refers only to itself, your Worker's address, and a few actions pinned by commit.
 
@@ -41,6 +41,7 @@ A bun workspace, run with turborepo.
 | `bun run build`            | Bundles the Worker the way a deploy does, without deploying, and builds the website.         |
 | `bun run dev`              | Serves the website with live reload.                                                         |
 | `bun run test:integration` | Also runs the suites that need a network and the real package managers.                      |
+| `bun run deploy`           | Deploys the Worker again, once it is set up.                                                 |
 | `bun setup`                | Sets up your own audit-fix, or redeploys it: see the quickstart.                             |
 | `bun run github-app`       | Creates just the GitHub App, for when you would rather store its settings yourself.          |
 

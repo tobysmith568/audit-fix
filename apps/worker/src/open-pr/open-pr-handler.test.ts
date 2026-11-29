@@ -74,6 +74,27 @@ describe("opening a pull request for a pushed audit-fix branch", () => {
       expect(pr?.headRef).toBe("chore/audit-fix/npm");
     });
 
+    it("does the same for the branch of a lockfile in a subdirectory", async () => {
+      const harness = await setUp();
+      const branch = "chore/audit-fix/apps-web-bun-lock";
+      harness.github.seedBranch("me/app", branch);
+      const sha = harness.github.pushTo(
+        "me/app",
+        branch,
+        { "apps/web/bun.lock": "lock v2" },
+        "fix(deps): bun audit fix in apps/web\n\nOpened by https://github.com/me/app/actions/runs/1"
+      );
+
+      await deliverPush(harness, { ref: branch, sha });
+
+      const [pr] = pullRequests(harness);
+      expect(pr).toMatchObject({
+        title: "fix(deps): bun audit fix in apps/web",
+        headRef: branch,
+        baseRef: "main"
+      });
+    });
+
     it("reads and writes with a token for that repo alone, that can do only what this needs", async () => {
       const harness = await setUp();
       harness.github.repo("me/other");
@@ -193,7 +214,6 @@ describe("opening a pull request for a pushed audit-fix branch", () => {
         { ref: "chore/audit-fixes/bun" }
       ],
       ["a push to a sync branch", { ref: "chore/audit-fix-sync/abcd1234" }],
-      ["a push to an audit-fix branch for an unsupported manager", { ref: "chore/audit-fix/pnpm" }],
       ["a tag", { ref: "refs/tags/chore/audit-fix/bun" }],
       ["a deletion of the branch", { deleted: true }],
       ["a delivery with no installation", { installationId: null }]

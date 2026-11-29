@@ -31,38 +31,25 @@ describe("opening pull requests", () => {
       expect(result).toEqual({ kind: "proceed", branch: "chore/audit-fix/bun" });
     });
 
-    it("lets through a branch for each supported manager", () => {
-      const result = screen({ branch: "chore/audit-fix/npm" });
+    it("lets through the branch of a lockfile in a subdirectory", () => {
+      const result = screen({ branch: "chore/audit-fix/apps-web-package-lock-json" });
 
       expect(result.kind).toBe("proceed");
     });
 
     it.each<[string, Partial<PushActivity>, string]>([
       ["a tag", { branch: null }, "the push is not to a branch"],
-      [
-        "an unrelated branch",
-        { branch: "feature/x" },
-        "the branch is not an audit-fix branch for a supported manager"
-      ],
-      [
-        "the default branch",
-        { branch: "main" },
-        "the branch is not an audit-fix branch for a supported manager"
-      ],
+      ["an unrelated branch", { branch: "feature/x" }, "the branch is not an audit-fix branch"],
+      ["the default branch", { branch: "main" }, "the branch is not an audit-fix branch"],
       [
         "a branch that only starts like an audit-fix one",
         { branch: "chore/audit-fixes/bun" },
-        "the branch is not an audit-fix branch for a supported manager"
+        "the branch is not an audit-fix branch"
       ],
       [
         "an audit-fix sync branch, which is a different thing",
         { branch: "chore/audit-fix-sync/abcd1234" },
-        "the branch is not an audit-fix branch for a supported manager"
-      ],
-      [
-        "an audit-fix branch for a manager we do not support",
-        { branch: "chore/audit-fix/pnpm" },
-        "the branch is not an audit-fix branch for a supported manager"
+        "the branch is not an audit-fix branch"
       ],
       ["a deletion", { deleted: true }, "the branch was deleted"],
       [

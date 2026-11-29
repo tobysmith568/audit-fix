@@ -28,9 +28,11 @@ export interface RepoSettings {
   allowedMergeMethods: readonly MergeMethod[];
 }
 
-export interface RootEntry {
-  name: string;
-  type: "file" | "dir" | "other";
+export interface FileListing {
+  /** Paths from the repo root, files only (no directories or submodules), in no particular order. */
+  paths: string[];
+  /** True when GitHub gave only part of the repo's files because it has too many to list. */
+  truncated: boolean;
 }
 
 export interface RepoFile {
@@ -86,8 +88,8 @@ export interface PullRequestQuery {
  */
 export interface InstallationGitHub {
   getRepoSettings(repo: RepoRef): Promise<RepoSettings>;
-  /** Entries at the root of the default branch. An empty repo has none. */
-  listRootEntries(repo: RepoRef): Promise<RootEntry[]>;
+  /** Every file on a branch, at any depth. An empty repo has none. A branch that does not exist is a 404. */
+  listFiles(repo: RepoRef, branch: string): Promise<FileListing>;
   /** Null when the file (or the ref) does not exist, or the path is a directory. */
   getFile(repo: RepoRef, path: string, ref?: string): Promise<RepoFile | null>;
   /** Creates or updates. Updating requires the current blob `sha`. */

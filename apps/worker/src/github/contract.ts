@@ -118,24 +118,43 @@ export const defineInstallationGitHubContract = (makeWorld: () => Promise<Contra
       });
     });
 
-    describe("listRootEntries", () => {
-      it("lists files and directories at the root", async () => {
+    describe("listFiles", () => {
+      it("lists every file at any depth, and no directories", async () => {
         await seed.repo(repo, {
-          files: { "bun.lock": "", "package.json": "{}", ".github/workflows/ci.yml": "x" }
+          files: {
+            "bun.lock": "",
+            "package.json": "{}",
+            "apps/web/bun.lock": "",
+            ".github/workflows/ci.yml": "x"
+          }
         });
 
-        const entries = await github.listRootEntries(repo);
+        const listing = await github.listFiles(repo, "main");
 
-        const described = entries.map(entry => `${entry.type}:${entry.name}`).sort();
-        expect(described).toEqual(["dir:.github", "file:bun.lock", "file:package.json"]);
+        const paths = [...listing.paths].sort();
+        expect(paths).toEqual([
+          ".github/workflows/ci.yml",
+          "apps/web/bun.lock",
+          "bun.lock",
+          "package.json"
+        ]);
+        expect(listing.truncated).toBe(false);
       });
 
       it("returns nothing for an empty repo", async () => {
         await seed.repo(repo);
 
-        const entries = await github.listRootEntries(repo);
+        const listing = await github.listFiles(repo, "main");
 
-        expect(entries).toEqual([]);
+        expect(listing).toEqual({ paths: [], truncated: false });
+      });
+
+      it("rejects with 404 for a branch that does not exist", async () => {
+        await seed.repo(repo, { files: { "a.txt": "x" } });
+
+        const attempt = github.listFiles(repo, "missing");
+
+        await expectStatus(attempt, 404);
       });
     });
 

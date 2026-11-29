@@ -35,12 +35,19 @@ export interface RunJobOptions {
   shims?: Record<string, string>;
   /** Extra environment variables for every step. */
   env?: Record<string, string>;
-  /** Outputs of the jobs this one depends on. */
-  needs?: Record<string, { outputs: Record<string, string> }>;
+  /** Outputs and result of the jobs this one depends on. A result not given is "success". */
+  needs?: Record<string, NeededJob>;
+  /** This leg's values, for a job that runs once for each entry of a matrix. */
+  matrix?: Record<string, string>;
   /** Values for the `github` context (and the matching GITHUB_* variables). */
   github?: Record<string, string>;
   /** Stop before the first step with this name, leaving it and the steps after it not run. */
   stopBefore?: string;
+}
+
+export interface NeededJob {
+  outputs: Record<string, string>;
+  result?: string;
 }
 
 export type StepStatus = "success" | "failed" | "ignored-failure" | "skipped" | "not-run";
@@ -72,6 +79,7 @@ interface WorkflowStep {
   with?: Record<string, unknown>;
   run?: string;
   env?: Record<string, unknown>;
+  "working-directory"?: string;
   "continue-on-error"?: boolean;
 }
 
@@ -83,7 +91,8 @@ interface WorkflowJob {
 
 interface Context {
   github: Record<string, string>;
-  needs: Record<string, { outputs: Record<string, string> }>;
+  needs: Record<string, NeededJob>;
+  matrix: Record<string, string>;
   steps: Record<string, { outputs: Record<string, string> }>;
 }
 
@@ -102,6 +111,7 @@ export const runJob = async (options: RunJobOptions): Promise<JobResult> => {
       ...options.github
     },
     needs: options.needs ?? {},
+    matrix: options.matrix ?? {},
     steps: {}
   };
 
@@ -151,7 +161,7 @@ export const runJob = async (options: RunJobOptions): Promise<JobResult> => {
     }
 
     if (step.uses !== undefined) {
-      const result = await simulateAction(step, name, options, workspace);
+      const result = await simulateAction(step, name, options, workspace, context);
       results.push(result);
       failed = result.status === "failed";
       continue;
@@ -168,9 +178,11 @@ export const runJob = async (options: RunJobOptions): Promise<JobResult> => {
       const template = String(value);
       stepEnvironment[key] = interpolate(template, context);
     }
+    const directory = interpolate(step["working-directory"] ?? ".", context);
+    const stepWorkspace = join(workspace, directory);
     const execution = await execute(
       ["bash", "--noprofile", "--norc", "-eo", "pipefail", scriptPath],
-      workspace,
+      stepWorkspace,
       stepEnvironment
     );
 
@@ -235,10 +247,14 @@ const simulateAction = async (
   step: WorkflowStep,
   name: string,
   options: RunJobOptions,
-  workspace: string
+  workspace: string,
+  context: Context
 ): Promise<StepResult> => {
   const action = (step.uses ?? "").replace(/@.*$/, "");
-  const inputs = step.with ?? {};
+  const inputs: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(step.with ?? {})) {
+    inputs[key] = typeof value === "string" ? interpolate(value, context) : value;
+  }
 
   if (action === "actions/checkout") {
     await cp(options.repo, workspace, { recursive: true });
@@ -327,27 +343,62 @@ const parseOutputs = (text: string): Record<string, string> => {
 /** Replaces `${{ expression }}` the way GitHub does before a step runs. */
 const interpolate = (text: string, context: Context): string => {
   return text.replace(/\$\{\{\s*([^}]+?)\s*\}\}/g, (_match, expression: string) =>
-    lookup(expression, context)
+    evaluateValue(expression, context)
   );
 };
 
-/** Understands only `reference == 'literal'` and `reference != 'literal'`, which is all the generator uses. */
+/** A reference, or `reference || 'literal'`, which is the reference unless it is empty. */
+const evaluateValue = (expression: string, context: Context): string => {
+  const alternatives = expression.split("||").map(part => part.trim());
+  for (const alternative of alternatives) {
+    const literal = /^'([^']*)'$/.exec(alternative);
+    const value = literal ? (literal[1] ?? "") : lookup(alternative, context);
+    if (value !== "") {
+      return value;
+    }
+  }
+  return "";
+};
+
+/**
+ * Understands what the generator uses: comparisons of a reference with a literal (`==` and `!=`), `always()` and
+ * `!cancelled()` (nothing is ever cancelled here), joined by `&&`, optionally wrapped in `${{ }}`.
+ */
 const evaluateCondition = (expression: string, context: Context): boolean => {
-  const match = /^\s*([\w.-]+)\s*(==|!=)\s*'([^']*)'\s*$/.exec(expression);
+  const wrapped = /^\s*\$\{\{([\s\S]*)\}\}\s*$/.exec(expression);
+  const text = wrapped?.[1] ?? expression;
+  const terms = text.split("&&").map(term => term.trim());
+  return terms.every(term => evaluateTerm(term, context));
+};
+
+const evaluateTerm = (term: string, context: Context): boolean => {
+  if (term === "always()" || term === "!cancelled()") {
+    return true;
+  }
+  const match = /^([\w.-]+)\s*(==|!=)\s*'([^']*)'$/.exec(term);
   if (!match) {
-    throw new Error(`The test harness cannot evaluate the condition: ${expression}`);
+    throw new Error(`The test harness cannot evaluate the condition: ${term}`);
   }
   const [, reference = "", operator, literal = ""] = match;
   const actual = lookup(reference, context);
   return operator === "==" ? actual === literal : actual !== literal;
 };
 
-/** Resolves `steps.<id>.outputs.<name>`, `needs.<job>.outputs.<name>` and `github.<name>`. A missing output is empty. */
+/**
+ * Resolves `steps.<id>.outputs.<name>`, `needs.<job>.outputs.<name>`, `needs.<job>.result`, `matrix.<name>` and
+ * `github.<name>`. A missing output is empty.
+ */
 const lookup = (reference: string, context: Context): string => {
   const parts = reference.split(".");
   const [root, owner, kind, name] = parts;
   if (root === "github" && parts.length === 2) {
     return context.github[owner ?? ""] ?? "";
+  }
+  if (root === "matrix" && parts.length === 2) {
+    return context.matrix[owner ?? ""] ?? "";
+  }
+  if (root === "needs" && kind === "result" && parts.length === 3) {
+    return context.needs[owner ?? ""]?.result ?? "success";
   }
   if ((root === "steps" || root === "needs") && kind === "outputs" && parts.length === 4) {
     const source = root === "steps" ? context.steps : context.needs;

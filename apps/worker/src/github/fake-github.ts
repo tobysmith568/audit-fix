@@ -8,6 +8,7 @@ import {
   type CheckRun,
   type CombinedStatus,
   type Commit,
+  type FileListing,
   type InstallationGitHub,
   type InstallationToken,
   type MergeMethod,
@@ -15,8 +16,7 @@ import {
   type PullRequestQuery,
   type RepoFile,
   type RepoRef,
-  type RepoSettings,
-  type RootEntry
+  type RepoSettings
 } from "./github";
 
 /*
@@ -137,6 +137,7 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
   private readonly failures: { method: PortMethod; status: number; message: string }[] = [];
   private shaCounter = 0;
   private tokenCounter = 0;
+  private fileListingLimit: number | undefined;
 
   constructor(options: FakeGitHubOptions = {}) {
     this.appSlug = options.appSlug ?? "audit-fix-test";
@@ -191,6 +192,11 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
       repos: options.repos ? new Set(options.repos) : undefined
     });
     return id;
+  }
+
+  /** Makes every file listing stop after this many paths and say it was truncated, as GitHub does for a huge repo. */
+  limitFileListings(maxPaths: number): void {
+    this.fileListingLimit = maxPaths;
   }
 
   /** Makes the next call to `method` fail with the given status. Failures queue and are consumed in order. */
@@ -416,20 +422,19 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
     });
   }
 
-  listRootEntries(repo: RepoRef): Promise<RootEntry[]> {
-    return this.run("listRootEntries", [repo], () => {
+  listFiles(repo: RepoRef, branch: string): Promise<FileListing> {
+    return this.run("listFiles", [repo, branch], () => {
       const state = this.requireRepo(repo);
-      const head = this.headCommit(state, state.defaultBranch);
-      const entries = new Map<string, RootEntry>();
-      for (const path of head.files.keys()) {
-        const [first] = path.split("/");
-        if (first === undefined) {
-          continue;
-        }
-        entries.set(first, { name: first, type: path.includes("/") ? "dir" : "file" });
+      if (!state.branches.has(branch)) {
+        throw new GitHubError(404, "Branch not found");
       }
-      const sorted = [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
-      return sorted;
+      const head = this.headCommit(state, branch);
+      const paths = [...head.files.keys()].sort();
+      const limit = this.fileListingLimit;
+      if (limit !== undefined && paths.length > limit) {
+        return { paths: paths.slice(0, limit), truncated: true };
+      }
+      return { paths, truncated: false };
     });
   }
 
