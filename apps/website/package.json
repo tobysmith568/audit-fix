@@ -1,6 +1,8 @@
 {
   "name": "@audit-fix/website",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE.md",
+  "author": "Toby Smith",
   "type": "module",
   "scripts": {
     "dev": "astro dev",

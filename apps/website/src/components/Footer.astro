@@ -1,15 +1,23 @@
 ---
 import { repoUrl } from "../consts";
+
+const licenseUrl = `${repoUrl}/blob/main/LICENSE`;
 ---
 
 <footer class="footer">
   <div class="page bar">
-    <p>audit-fix keeps lockfiles free of known vulnerabilities, by pull request.</p>
+    <p>
+      audit-fix keeps lockfiles free of known vulnerabilities, by pull request.
+      <span class="license"
+        >© 2026 Toby Smith. The audit-fix Worker and tooling are open source under the ISC license.</span
+      >
+    </p>
 
     <nav aria-label="Footer">
       <a href="/docs/quickstart">Quickstart</a>
       <a href="/docs/how-it-works">How it works</a>
       <a href={repoUrl}>Source on GitHub</a>
+      <a href={licenseUrl}>License</a>
     </nav>
   </div>
 </footer>
@@ -29,6 +37,11 @@ import { repoUrl } from "../consts";
     align-items: baseline;
     justify-content: space-between;
     gap: 1rem 2rem;
+  }
+
+  .license {
+    display: block;
+    margin-top: 0.25rem;
   }
 
   nav {

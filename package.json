@@ -1,6 +1,8 @@
 {
   "name": "audit-fix",
   "private": true,
+  "license": "ISC",
+  "author": "Toby Smith",
   "type": "module",
   "packageManager": "bun@1.4.4",
   "workspaces": [

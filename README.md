@@ -46,3 +46,11 @@ A bun workspace, run with turborepo.
 | `bun run github-app`       | Creates just the GitHub App, for when you would rather store its settings yourself.          |
 
 [CLAUDE.md](CLAUDE.md) describes how the code is organised and the rules it follows.
+
+## License
+
+The Worker, the setup script, the GitHub App creator and the docs are **[ISC](LICENSE)**. You are free to fork them, change them and deploy them yourself; the copyright notice and license text need to stay with any copy.
+
+**The website is not.** [`apps/website`](apps/website) is _source open, not open source_: it is copyrighted and is not available for re-distribution or re-use. The code is in this repository to be read, not to be taken. See [its license](apps/website/LICENSE.md).
+
+Copyright © 2026 Toby Smith.
