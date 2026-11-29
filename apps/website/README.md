@@ -16,7 +16,7 @@ The markdown in `docs/` is the source of truth and is read from there, so editin
 | `bun run test`             | Unit tests, and checks of the built pages that search engines depend on (needs a build first).  |
 | `bun run e2e`              | Playwright tests of the built site, in a browser, with an axe accessibility check on each page. |
 | `bun run smoke:deployment` | Checks a deployed site (`SITE_URL`) is serving the build that was deployed (`BUILD_NUMBER`).    |
-| `bun run brand`            | Redraws the icons and social card in `public/` from the site's colours and fonts.               |
+| `bun run brand`            | Redraws the icons and social card, and the Worker's favicon and the GitHub App's logo.          |
 
 ## What the tests check
 

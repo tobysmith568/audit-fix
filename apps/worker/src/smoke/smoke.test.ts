@@ -102,6 +102,19 @@ describe.skipIf(!enabled)("the Worker, running in workerd", () => {
     expect(body).toEqual({ ok: true });
   });
 
+  it("serves a home page with an icon for the tab, and the icon it links", async () => {
+    const page = await fetch(`${worker.url}/`);
+    const icon = await fetch(`${worker.url}/favicon.svg`);
+
+    const html = await page.text();
+    const svg = await icon.text();
+    const iconType = icon.headers.get("content-type");
+    expect(page.status).toBe(200);
+    expect(html).toContain("<title>audit-fix</title>");
+    expect(iconType).toBe("image/svg+xml");
+    expect(svg).toStartWith("<svg");
+  });
+
   it("refuses a webhook whose signature is wrong", async () => {
     github.repo("me/forged", { files: { "package.json": "{}", "bun.lock": "lock" } });
     const payload = pushEvent({

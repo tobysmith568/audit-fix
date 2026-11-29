@@ -13,16 +13,7 @@ const inDocs = current.startsWith("/docs");
 <header class="header">
   <div class="page bar">
     <a class="wordmark" href="/">
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="currentColor"></rect>
-        <path
-          d="M9 16.5l4.5 4.5L23 11"
-          fill="none"
-          stroke="var(--ground)"
-          stroke-width="3.2"
-          stroke-linecap="round"
-          stroke-linejoin="round"></path>
-      </svg>
+      <img src="/favicon.svg" width="32" height="32" alt="" />
       {siteName}
     </a>
 
@@ -55,10 +46,6 @@ const inDocs = current.startsWith("/docs");
     font-weight: 650;
     letter-spacing: -0.01em;
     text-decoration: none;
-  }
-
-  .wordmark svg {
-    color: var(--accent);
   }
 
   nav {

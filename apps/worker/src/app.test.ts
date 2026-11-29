@@ -3,14 +3,32 @@ import { createAppHarness } from "./testing/app-harness";
 
 describe("createApp", () => {
   describe("GET /", () => {
-    it("welcomes whoever opens the Worker's URL in a browser", async () => {
+    it("welcomes whoever opens the Worker's URL in a browser, with a title and an icon for the tab", async () => {
       const harness = await createAppHarness();
 
       const response = await harness.request("/");
 
       const text = await response.text();
+      const contentType = response.headers.get("content-type");
       expect(response.status).toBe(200);
-      expect(text).toBe("Welcome to audit-fix!");
+      expect(contentType).toContain("text/html");
+      expect(text).toContain("Welcome to audit-fix!");
+      expect(text).toContain("<title>audit-fix</title>");
+      expect(text).toContain('<link rel="icon" href="/favicon.svg"');
+    });
+  });
+
+  describe("GET /favicon.svg", () => {
+    it("serves the icon that the home page links", async () => {
+      const harness = await createAppHarness();
+
+      const response = await harness.request("/favicon.svg");
+
+      const text = await response.text();
+      const contentType = response.headers.get("content-type");
+      expect(response.status).toBe(200);
+      expect(contentType).toBe("image/svg+xml");
+      expect(text).toStartWith("<svg");
     });
   });
 
