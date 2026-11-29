@@ -1,6 +1,6 @@
 ---
 import ExamplePullRequest from "../components/ExamplePullRequest.astro";
-import { faq } from "../faq";
+import { answerText, faq } from "../faq";
 import { repoUrl, siteDescription, siteName, siteUrl } from "../consts";
 import BaseLayout from "../layouts/BaseLayout.astro";
 
@@ -60,7 +60,7 @@ const structuredData = [
     mainEntity: faq.map(({ question, answer }) => ({
       "@type": "Question",
       name: question,
-      acceptedAnswer: { "@type": "Answer", text: answer }
+      acceptedAnswer: { "@type": "Answer", text: answerText(answer) }
     }))
   }
 ];
@@ -144,7 +144,11 @@ const structuredData = [
           faq.map(item => (
             <div>
               <h3>{item.question}</h3>
-              <p>{item.answer}</p>
+              <p>
+                {item.answer.map(part =>
+                  typeof part === "string" ? part : <a href={part.href}>{part.text}</a>
+                )}
+              </p>
             </div>
           ))
         }

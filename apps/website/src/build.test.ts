@@ -134,12 +134,16 @@ describe("the built site", () => {
     const pages = await readPages();
     const paths = pages.map(page => page.path);
     const served = new Set(paths);
+    const files = new Set<string>();
+    for await (const file of new Glob("**/*").scan(dist)) {
+      files.add(`/${file}`);
+    }
     const problems: string[] = [];
 
     for (const page of pages) {
       for (const match of page.html.matchAll(/<a [^>]*href="(\/[^"#]*)(#[^"]*)?"/g)) {
         const target = servedPathname(match[1] ?? "");
-        if (!served.has(target)) {
+        if (!served.has(target) && !files.has(match[1] ?? "")) {
           problems.push(`${page.path} links to ${match[1]}`);
         }
       }
