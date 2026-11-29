@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { parseRepoConfig, type ParsedRepoConfig } from "./repo-config";
+import { join } from "node:path";
+import { parseRepoConfig, repoConfigSchemaUrl, type ParsedRepoConfig } from "./repo-config";
 
 describe("parseRepoConfig", () => {
   it("reads the lockfiles and the ignored lockfiles", () => {
@@ -105,5 +106,30 @@ describe("parseRepoConfig", () => {
     expect(notAList.kind).toBe("invalid");
     expect(notStrings.kind).toBe("invalid");
     expect(notAList.kind === "invalid" ? notAList.reason : "").toContain("lockfiles");
+  });
+
+  describe("the published schema", () => {
+    const readSchema = async (): Promise<Record<string, unknown>> => {
+      const path = join(import.meta.dir, "../../../website/public/schemas/audit-fix.json");
+      const text = await Bun.file(path).text();
+      return JSON.parse(text) as Record<string, unknown>;
+    };
+
+    it("is the file at the address the Worker writes into new configs", async () => {
+      const schema = await readSchema();
+
+      expect(schema["$id"]).toBe(repoConfigSchemaUrl);
+    });
+
+    it("describes the settings the Worker reads, and lets other keys through", async () => {
+      const schema = await readSchema();
+      const parsed = parseRepoConfig(null);
+      const settings = parsed.kind === "config" ? Object.keys(parsed.config).sort() : [];
+
+      const properties = schema["properties"] as Record<string, unknown>;
+      const described = Object.keys(properties).sort();
+      expect(described).toEqual(settings);
+      expect(schema["additionalProperties"]).toBe(true);
+    });
   });
 });

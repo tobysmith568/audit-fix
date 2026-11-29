@@ -10,6 +10,9 @@ import { z } from "zod";
 /** Where the config lives in every repo that uses audit-fix. */
 export const repoConfigPath = ".audit-fix.yml";
 
+/** The JSON Schema for the file, published by the website. Editors that read it offer completion and warnings. */
+export const repoConfigSchemaUrl = "https://audit-fix.tobythe.dev/schemas/audit-fix.json";
+
 export interface RepoConfig {
   /** Paths of the lockfiles to fix, as written in the file. */
   lockfiles: string[];

@@ -1,5 +1,6 @@
 import { isSeq, parseDocument, YAMLSeq, type Document } from "yaml";
 import { normaliseLockfilePath } from "../targets/lockfile-path";
+import { repoConfigSchemaUrl } from "./repo-config";
 
 /*
  * Writing the config file: a new one, or an edit to a person's own. An edit only touches the `lockfiles` list, and
@@ -15,6 +16,8 @@ export interface RepoConfigEdit {
 }
 
 const header = [
+  `# yaml-language-server: $schema=${repoConfigSchemaUrl}`,
+  "",
   "# The lockfiles that audit-fix keeps free of known vulnerabilities, as paths from the repository root.",
   "# audit-fix proposes a pull request to this file when a lockfile is added or removed. It is never merged for you.",
   "#",

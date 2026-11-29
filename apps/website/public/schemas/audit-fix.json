@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://audit-fix.tobythe.dev/schemas/audit-fix.json",
+  "title": "audit-fix configuration",
+  "description": "The .audit-fix.yml file at the root of a repository that uses audit-fix.",
+  "type": "object",
+  "properties": {
+    "lockfiles": {
+      "description": "The lockfiles audit-fix keeps free of known vulnerabilities, as paths from the repository root, such as ./bun.lock or ./apps/web/package-lock.json. The directory a lockfile is in is where its fix runs.",
+      "type": ["array", "null"],
+      "items": { "type": "string" }
+    },
+    "ignore": {
+      "description": "Lockfiles that audit-fix must never propose, as paths from the repository root. Use it to decline a lockfile for good without closing a pull request.",
+      "type": ["array", "null"],
+      "items": { "type": "string" }
+    },
+    "conventionalCommits": {
+      "description": "Whether commit messages and pull request titles are written as conventional commits, such as \"fix(deps): audit fix bun.lock\", instead of plainly, as \"Audit fix bun.lock\". Only true turns it on. audit-fix chooses a value when it creates the file and never changes it after that.",
+      "type": ["boolean", "null"]
+    }
+  },
+  "additionalProperties": true
+}

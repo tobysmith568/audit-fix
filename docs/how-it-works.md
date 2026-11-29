@@ -66,6 +66,8 @@ ignore:
 
 Each entry is the path to a lockfile from the root of the repo. The file name says which package manager it is, and the directory is where the fix runs. The pipeline does not check a path beyond finding which package manager it is: it passes each one to commands only as a quoted value, never as part of a command, and a path that does not work fails its own run. The Worker is stricter about what it writes into the file, and only proposes paths made of letters, digits and `. _ @ + - /`. `ignore` lists lockfiles that audit-fix must never propose. The file is yours: audit-fix only edits the `lockfiles` list (and writes `conventionalCommits` once, when it first creates the file), and keeps your comments and any other keys as they were.
 
+[`schemas/audit-fix.json`](https://audit-fix.tobythe.dev/schemas/audit-fix.json) is a JSON Schema for the file. The first line of a file the Worker creates is `# yaml-language-server: $schema=...` pointing at it, which editors that use the YAML language server (such as VS Code with the YAML extension) read to offer completion and descriptions. It is only a hint for editors: nothing checks the file against it, and a file you wrote yourself can add the same line.
+
 ### Commit messages and pull request titles
 
 ```yaml

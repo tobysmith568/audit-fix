@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { editRepoConfig, newRepoConfig } from "./edit-repo-config";
-import { parseRepoConfig } from "./repo-config";
+import { parseRepoConfig, repoConfigSchemaUrl } from "./repo-config";
 
 describe("editing the repo config", () => {
   const lockfilesOf = (text: string): string[] => {
@@ -18,6 +18,26 @@ describe("editing the repo config", () => {
       expect(text).toContain("ignore:");
       const secondActual = text.endsWith("\n");
       expect(secondActual).toBe(true);
+    });
+  });
+
+  describe("newRepoConfig and the schema", () => {
+    it("points editors at the published schema on the first line, and leaves the file valid", () => {
+      const text = newRepoConfig(["bun.lock"], false);
+
+      const [firstLine] = text.split("\n");
+      expect(firstLine).toBe(`# yaml-language-server: $schema=${repoConfigSchemaUrl}`);
+      const actual = lockfilesOf(text);
+      expect(actual).toEqual(["./bun.lock"]);
+    });
+
+    it("leaves the schema line of an edited file where it was", () => {
+      const current = newRepoConfig(["bun.lock"], false);
+
+      const edited = editRepoConfig(current, { add: ["apps/web/bun.lock"], remove: [] });
+
+      const [firstLine] = edited.split("\n");
+      expect(firstLine).toBe(`# yaml-language-server: $schema=${repoConfigSchemaUrl}`);
     });
   });
 

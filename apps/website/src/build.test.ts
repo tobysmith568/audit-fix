@@ -178,7 +178,14 @@ describe("the built site", () => {
   it("has the files the pages refer to", async () => {
     const problems: string[] = [];
 
-    for (const file of ["favicon.svg", "apple-touch-icon.png", "og.png", "CNAME", "llms.txt"]) {
+    for (const file of [
+      "favicon.svg",
+      "apple-touch-icon.png",
+      "og.png",
+      "CNAME",
+      "llms.txt",
+      "schemas/audit-fix.json"
+    ]) {
       const path = join(dist, file);
       const exists = await Bun.file(path).exists();
       if (!exists) {
@@ -187,5 +194,13 @@ describe("the built site", () => {
     }
 
     expect(problems).toEqual([]);
+  });
+
+  it("serves the config schema at the address it names for itself", async () => {
+    const path = join(dist, "schemas/audit-fix.json");
+    const text = await readFile(path, "utf8");
+
+    const schema = JSON.parse(text) as { $id: string };
+    expect(schema.$id).toBe(`${siteUrl}/schemas/audit-fix.json`);
   });
 });
