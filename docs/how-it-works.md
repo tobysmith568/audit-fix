@@ -1,12 +1,12 @@
 # How audit-fix works
 
-audit-fix keeps repos that have a lockfile free of known-vulnerable dependencies, with nothing to look after in each repo. It is a GitHub App, run as a Cloudflare Worker that you deploy to your own account. To set one up, see the [quickstart](quickstart.md). This page explains what you get and why it is built the way it is.
+audit-fix keeps repos that have a lockfile free of known-vulnerable dependencies, with nothing to look after in each repo. It runs your package manager's own audit fix over the whole lockfile, so everything that can be fixed is fixed together, in one pull request per lockfile and not one pull request per package. And all of it runs in accounts you own: a GitHub App and a Cloudflare Worker that you deploy yourself, and your repos' own GitHub Actions. Nothing goes through a service that anyone else runs. To set one up, see the [quickstart](quickstart.md). This page explains what you get and why it is built the way it is.
 
 ## The loop
 
 For each repo it serves:
 
-1. **A pipeline in the repo runs the package manager's own audit fix on a schedule**, in GitHub Actions, and pushes a branch if that changed anything.
+1. **A pipeline in the repo runs the package manager's own audit fix on a schedule**, in GitHub Actions, and pushes a branch if that changed anything. The package manager fixes everything it can in one go, so that one branch, and the pull request for it, cover every vulnerable dependency.
 2. **The Worker opens a pull request** for that branch.
 3. **The Worker merges it** once every check on it is green, and deletes the branch.
 4. **The Worker keeps the pipeline file itself current**, by proposing pull requests that it never merges.
@@ -92,11 +92,11 @@ Archived repos and forks are skipped.
 
 A Worker on Cloudflare's free plan may make 50 requests per invocation, and looking at a repo takes four or five, or around fifteen when it opens a pull request. So nothing looks at more than one repo at a time. The daily sweep queues one job per installation, that job queues one per repo, and each repo's job runs in an invocation of its own. A failed job is retried up to three times, a minute apart.
 
-The queue is `audit-fix-sync`, and a sweep of a few dozen repos uses a few hundred of the free plan's 10,000 daily queue operations. The daily time is the `triggers.crons` entry in [wrangler.jsonc](../wrangler.jsonc).
+The queue is `audit-fix-sync`, and a sweep of a few dozen repos uses a few hundred of the free plan's 10,000 daily queue operations. The daily time is the `triggers.crons` entry in [wrangler.jsonc](../apps/worker/wrangler.jsonc).
 
 ## The GitHub App
 
-The app's permissions and events are in [app-manifest.json](../app-manifest.json), which the setup script uses to create it. Permissions are set all at once because changing them later makes every installation approve the change again.
+The app's permissions and events are in [app-manifest.json](../apps/github-app/app-manifest.json), which the setup script uses to create it. Permissions are set all at once because changing them later makes every installation approve the change again.
 
 | Permission                | Why                                                                                     |
 | ------------------------- | --------------------------------------------------------------------------------------- |
@@ -110,7 +110,7 @@ It subscribes to Push (to open pull requests and notice lockfile changes) and to
 
 ## The Worker's settings
 
-The setup script stores these in Cloudflare as secrets, so they survive every deploy and are never in the repository.
+The setup script stores these in Cloudflare as secrets, so they survive every deploy and are never in any repository.
 
 | Name              | What it is                                                                                               |
 | ----------------- | -------------------------------------------------------------------------------------------------------- |
@@ -120,16 +120,4 @@ The setup script stores these in Cloudflare as secrets, so they survive every de
 | `ALLOWED_OWNERS`  | The account that owns the app. A run from any other owner is refused, even if the app is installed there |
 | `PUBLIC_URL`      | The Worker's own address. It is the audience of the OIDC tokens, and the address written into pipelines  |
 
-Nothing in a generated pipeline refers to this repository or its author: a pipeline refers only to itself, your Worker's address, and a few well-known actions pinned by commit. Your private key is the most sensitive thing in the system. It lives only in Cloudflare, tokens are never logged, and no token handed to a pipeline can do more than push a branch to its own repo.
-
-## Seeing it work
-
-With a throwaway repo that has a lockfile with a known-vulnerable dependency and a workflow that runs on pushes:
-
-1. **Merge the pipeline pull request**, then run the pipeline by hand (Actions, Audit fix, Run workflow). Within a minute or two a pull request for the fix appears, and is merged when the checks pass.
-2. **Edit the pipeline by hand** and push it to the default branch. A pull request restoring it appears.
-3. **Reformat it, or bump an action's pin.** Nothing happens, and the Worker's logs say `the pipeline is up to date`.
-4. **Add a `package-lock.json`.** A pull request updates the pipeline to cover both.
-5. **Close one of those pull requests.** It stays closed, however often the repo is looked at.
-
-`bunx wrangler tail` shows each decision the Worker makes, with its reason (`sync skipped`, `sync pull request opened`, `not merged`).
+Nothing in a generated pipeline refers to the [audit-fix repository](https://github.com/tobysmith568/audit-fix) or its author: a pipeline refers only to itself, your Worker's address, and a few well-known actions pinned by commit. Your private key is the most sensitive thing in the system. It lives only in Cloudflare, tokens are never logged, and no token handed to a pipeline can do more than push a branch to its own repo.

@@ -1,0 +1,30 @@
+{
+  "name": "@audit-fix/website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "typecheck": "astro check",
+    "lint": "eslint . --max-warnings 0",
+    "test": "bun test",
+    "brand": "bun scripts/generate-brand-assets.ts"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.3.1",
+    "@astrojs/sitemap": "^3.7.6",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/schibsted-grotesk": "^5.3.0",
+    "astro": "^7.4.13"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/schibsted-grotesk": "^5.3.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/bun": "^1.4.5",
+    "@typescript-eslint/parser": "^8.74.0",
+    "satori": "^0.63.2"
+  }
+}

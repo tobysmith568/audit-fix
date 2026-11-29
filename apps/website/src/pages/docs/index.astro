@@ -1,0 +1,45 @@
+---
+import { docPages } from "../../consts";
+import DocsLayout from "../../layouts/DocsLayout.astro";
+
+const pages = Object.entries(docPages).map(([slug, page]) => ({ slug, ...page }));
+---
+
+<DocsLayout
+  title="Docs"
+  description="How to set up audit-fix, and how it works: the pipeline, the token broker, when it merges, and how it stays current.">
+  <h1>Docs</h1>
+
+  <ul>
+    {
+      pages.map(page => (
+        <li>
+          <h2>
+            <a href={`/docs/${page.slug}`}>{page.title}</a>
+          </h2>
+          <p>{page.description}</p>
+        </li>
+      ))
+    }
+  </ul>
+</DocsLayout>
+
+<style>
+  ul {
+    display: grid;
+    gap: 2rem;
+    max-width: var(--measure);
+    margin: 2rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  h2 {
+    font-size: var(--text-h3);
+  }
+
+  li p {
+    margin-top: 0.3rem;
+    color: var(--ink-soft);
+  }
+</style>

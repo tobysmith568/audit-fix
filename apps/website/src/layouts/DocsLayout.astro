@@ -1,0 +1,179 @@
+---
+import { docPages } from "../consts";
+import BaseLayout from "./BaseLayout.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  structuredData?: object[];
+  /** The slug of the page being read, so that the list of pages can say which it is. */
+  current?: string;
+  /** The page's own sections, for the list beside it. */
+  sections?: { slug: string; text: string }[];
+}
+
+const { current, sections = [], ...head } = Astro.props;
+
+const pages = Object.entries(docPages).map(([slug, page]) => ({ slug, title: page.title }));
+---
+
+<BaseLayout {...head}>
+  <div class="page docs">
+    <nav class="pages" aria-label="Docs">
+      <p>Docs</p>
+      <ul>
+        {
+          pages.map(page => (
+            <li>
+              <a
+                href={`/docs/${page.slug}`}
+                aria-current={page.slug === current ? "page" : undefined}>
+                {page.title}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+
+    <div class="content">
+      <slot />
+    </div>
+
+    {
+      sections.length > 0 && (
+        <nav class="sections" aria-label="On this page">
+          <p>On this page</p>
+          <ul>
+            {sections.map(section => (
+              <li>
+                <a href={`#${section.slug}`}>{section.text}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )
+    }
+  </div>
+</BaseLayout>
+
+<script>
+  // Marks the link for the section being read in the list of sections, the way the list of pages marks its page.
+  // The page reads fine without this: it only adds a hint of where you are.
+  const found = document.querySelectorAll<HTMLAnchorElement>(".sections a");
+  const links = Array.from(found);
+  const headings = links.map(link => {
+    const id = link.hash.slice(1);
+    return document.getElementById(id);
+  });
+
+  const markCurrent = () => {
+    // A section is current once its heading has reached the top quarter of the window, and stays so until the next one does.
+    const line = window.innerHeight / 4;
+    const isAtBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 2;
+    let current = -1;
+
+    headings.forEach((heading, index) => {
+      if (heading && heading.getBoundingClientRect().top <= line) {
+        current = index;
+      }
+    });
+    if (isAtBottom) {
+      current = links.length - 1;
+    }
+
+    links.forEach((link, index) => {
+      if (index === current) {
+        link.setAttribute("aria-current", "location");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    });
+  };
+
+  let isQueued = false;
+  const queueUpdate = () => {
+    if (isQueued) {
+      return;
+    }
+    isQueued = true;
+    requestAnimationFrame(() => {
+      isQueued = false;
+      markCurrent();
+    });
+  };
+
+  if (links.length > 0) {
+    window.addEventListener("scroll", queueUpdate, { passive: true });
+    window.addEventListener("resize", queueUpdate);
+    markCurrent();
+  }
+</script>
+
+<style>
+  .docs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    padding-block: 3.5rem 0;
+  }
+
+  .pages,
+  .sections {
+    font-size: var(--text-small);
+  }
+
+  .pages p,
+  .sections p {
+    font-weight: 650;
+  }
+
+  ul {
+    margin: 0.6rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li + li {
+    margin-top: 0.45rem;
+  }
+
+  nav a {
+    color: var(--ink-soft);
+  }
+
+  nav a[aria-current] {
+    color: var(--ink);
+    font-weight: 650;
+    text-decoration: none;
+  }
+
+  /* On a narrow screen both lists come before the page, with the sections last. */
+  .sections {
+    order: -1;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .pages {
+    order: -2;
+  }
+
+  /* On a wide one the pages sit to the left of the page and the sections to the right, and both follow it down. */
+  @media (min-width: 75rem) {
+    .docs {
+      grid-template-columns: 13rem minmax(0, 1fr) 14rem;
+      gap: 3rem;
+    }
+
+    .pages,
+    .sections {
+      position: sticky;
+      top: 2rem;
+      align-self: start;
+      order: 0;
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+  }
+</style>

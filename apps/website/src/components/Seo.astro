@@ -1,0 +1,65 @@
+---
+// Every <head> tag that is not a stylesheet, a font preload or the viewport: the title, the description, the
+// canonical address, the icons, the social card and the structured data.
+import { siteDescription, siteName, siteUrl } from "../consts";
+import { decorateTitle, servedPathname } from "../lib/seo";
+
+interface Props {
+  /** The page's own title. The home page leaves it out and gets the site's. */
+  title?: string;
+  description?: string;
+  /** Structured data for the page, as schema.org objects. */
+  structuredData?: object[];
+  /** Keeps the page out of search results, as for the 404. */
+  noIndex?: boolean;
+}
+
+const {
+  title: pageTitle,
+  description = siteDescription,
+  structuredData = [],
+  noIndex
+} = Astro.props;
+
+const title = decorateTitle(pageTitle);
+
+// The canonical must be the address the sitemap lists: the page's served path, not the file that is written.
+const servedPath = servedPathname(Astro.url.pathname);
+const canonical = new URL(servedPath, siteUrl);
+const image = new URL("/og.png", siteUrl);
+const imageAlt = "audit-fix: vulnerable dependencies, fixed by pull request";
+
+// A `<` in the JSON cannot close the script, whatever the data says.
+const jsonLd = structuredData.map(data => JSON.stringify(data).replace(/</g, "\\u003c"));
+---
+
+<title>{title}</title>
+<meta name="description" content={description} />
+<link rel="canonical" href={canonical} />
+<meta name="generator" content={Astro.generator} />
+{noIndex && <meta name="robots" content="noindex" />}
+
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<meta name="theme-color" content="#f2f5f3" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#0e1613" media="(prefers-color-scheme: dark)" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content={siteName} />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonical} />
+<meta property="og:image" content={image} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={imageAlt} />
+<meta name="twitter:card" content="summary_large_image" />
+
+{
+  jsonLd.map(json => (
+    <>
+      {/* eslint-disable-next-line astro/no-set-html-directive -- JSON that this file built, with `<` escaped */}
+      <script type="application/ld+json" set:html={json} />
+    </>
+  ))
+}

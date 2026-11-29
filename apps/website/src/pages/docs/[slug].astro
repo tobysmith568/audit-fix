@@ -1,0 +1,62 @@
+---
+import { getCollection, render } from "astro:content";
+import { docPages, repoUrl, siteName, siteUrl, type DocSlug } from "../../consts";
+import DocsLayout from "../../layouts/DocsLayout.astro";
+
+export const getStaticPaths = async () => {
+  const entries = await getCollection("docs");
+  const slugs = Object.keys(docPages);
+  return entries
+    .filter(entry => slugs.includes(entry.id))
+    .map(entry => ({ params: { slug: entry.id }, props: { entry } }));
+};
+
+const { slug } = Astro.params;
+const { entry } = Astro.props;
+const page = docPages[slug as DocSlug];
+const { Content, headings } = await render(entry);
+
+// The sections of the page. The first heading is the page's own title, so it is not one of them.
+const sections = headings.filter(heading => heading.depth === 2);
+
+const structuredData = [
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: page.title,
+    description: page.description,
+    url: `${siteUrl}/docs/${slug}`,
+    isPartOf: { "@type": "WebSite", name: siteName, url: siteUrl }
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: siteName, item: siteUrl },
+      { "@type": "ListItem", position: 2, name: "Docs", item: `${siteUrl}/docs` },
+      { "@type": "ListItem", position: 3, name: page.title, item: `${siteUrl}/docs/${slug}` }
+    ]
+  }
+];
+---
+
+<DocsLayout
+  title={page.title}
+  description={page.description}
+  structuredData={structuredData}
+  current={slug}
+  sections={sections}>
+  <article class="prose">
+    <Content />
+    <p class="edit">
+      <a href={`${repoUrl}/edit/main/docs/${page.file}`}>Edit this page on GitHub</a>
+    </p>
+  </article>
+</DocsLayout>
+
+<style>
+  .edit {
+    margin-top: 3rem;
+    font-size: var(--text-small);
+  }
+</style>

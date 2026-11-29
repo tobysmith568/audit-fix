@@ -1,0 +1,80 @@
+---
+import { repoUrl, siteName } from "../consts";
+
+interface Props {
+  /** The path of the current page, so that its link in the navigation can say so. */
+  current: string;
+}
+
+const { current } = Astro.props;
+const inDocs = current.startsWith("/docs");
+---
+
+<header class="header">
+  <div class="page bar">
+    <a class="wordmark" href="/">
+      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="currentColor"></rect>
+        <path
+          d="M9 16.5l4.5 4.5L23 11"
+          fill="none"
+          stroke="var(--ground)"
+          stroke-width="3.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"></path>
+      </svg>
+      {siteName}
+    </a>
+
+    <nav aria-label="Main">
+      <a href="/docs" aria-current={inDocs ? "page" : undefined}>Docs</a>
+      <a href={repoUrl}>GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .header {
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    min-height: 4rem;
+  }
+
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: var(--ink);
+    font-size: 1.15rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+  }
+
+  .wordmark svg {
+    color: var(--accent);
+  }
+
+  nav {
+    display: flex;
+    gap: 1.5rem;
+  }
+
+  nav a {
+    color: var(--ink-soft);
+    text-decoration: none;
+  }
+
+  nav a:hover,
+  nav a[aria-current="page"] {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+</style>

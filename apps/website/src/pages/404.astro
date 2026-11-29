@@ -1,0 +1,25 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Page not found"
+  description="There is no page at this address. Go to the home page or the docs to find what you were looking for."
+  noIndex>
+  <section class="page missing">
+    <h1>There is no page at this address</h1>
+    <p>
+      Go to the <a href="/">home page</a>, or read the <a href="/docs">docs</a>.
+    </p>
+  </section>
+</BaseLayout>
+
+<style>
+  .missing {
+    padding-block: 5rem;
+  }
+
+  .missing p {
+    margin-top: 1rem;
+  }
+</style>

@@ -1,0 +1,43 @@
+---
+import { repoUrl } from "../consts";
+---
+
+<footer class="footer">
+  <div class="page bar">
+    <p>audit-fix keeps lockfiles free of known vulnerabilities, by pull request.</p>
+
+    <nav aria-label="Footer">
+      <a href="/docs/quickstart">Quickstart</a>
+      <a href="/docs/how-it-works">How it works</a>
+      <a href={repoUrl}>Source on GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    margin-top: 6rem;
+    padding-block: 2rem;
+    border-top: 1px solid var(--rule);
+    color: var(--ink-soft);
+    font-size: var(--text-small);
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+  }
+
+  nav a {
+    color: inherit;
+  }
+</style>

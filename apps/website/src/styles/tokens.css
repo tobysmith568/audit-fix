@@ -1,0 +1,49 @@
+/* The palette, the type scale and the measures everything else is built from. */
+
+:root {
+  color-scheme: light dark;
+
+  /* Moss ink on a pale mineral ground. The accent is the green of a check that passed. */
+  --ink: #14201b;
+  --ink-soft: #4a5a52;
+  --ground: #f2f5f3;
+  --paper: #ffffff;
+  --rule: #d5ddd8;
+  --accent: #0d6b57;
+  --on-accent: #ffffff;
+  --accent-wash: #e1efe9;
+  --removed: #b42318;
+  --removed-wash: #fbe9e7;
+  --added-wash: #e1efe9;
+
+  --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --text-small: 0.875rem;
+  --text-base: 1.0625rem;
+  --text-lead: 1.25rem;
+  --text-h3: 1.25rem;
+  --text-h2: 1.75rem;
+  --text-h1: clamp(2.25rem, 5.5vw, 3.5rem);
+
+  --measure: 68ch;
+  --page: 80rem;
+  --gutter: clamp(1.25rem, 4vw, 2.5rem);
+  --radius: 0.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e6efe9;
+    --ink-soft: #a2b3aa;
+    --ground: #0e1613;
+    --paper: #151f1b;
+    --rule: #2a3832;
+    --accent: #4cc3a1;
+    --on-accent: #0b1a15;
+    --accent-wash: #16302a;
+    --removed: #ff9b90;
+    --removed-wash: #3a1e1b;
+    --added-wash: #16302a;
+  }
+}

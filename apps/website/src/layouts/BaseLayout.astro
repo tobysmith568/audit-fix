@@ -1,0 +1,44 @@
+---
+import "@fontsource-variable/jetbrains-mono/wght.css";
+import "@fontsource-variable/schibsted-grotesk/wght.css";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Seo from "../components/Seo.astro";
+import sansFont from "@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2?url";
+import "../styles/tokens.css";
+import "../styles/global.css";
+
+// The <head> beyond the stylesheets and the font preload belongs to `Seo`, so these go straight to it.
+interface Props {
+  title?: string;
+  description?: string;
+  structuredData?: object[];
+  noIndex?: boolean;
+}
+
+const { title, description, structuredData, noIndex } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <Seo
+      title={title}
+      description={description}
+      structuredData={structuredData}
+      noIndex={noIndex}
+    />
+    <link rel="preload" as="font" type="font/woff2" href={sansFont} crossorigin />
+  </head>
+
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header current={Astro.url.pathname} />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>

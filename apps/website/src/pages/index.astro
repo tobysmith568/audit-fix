@@ -1,0 +1,304 @@
+---
+import ExamplePullRequest from "../components/ExamplePullRequest.astro";
+import { faq } from "../faq";
+import { repoUrl, siteDescription, siteName, siteUrl } from "../consts";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+const loop = [
+  {
+    title: "A pipeline in your repo fixes the lockfile",
+    text: "A workflow that audit-fix generates runs bun audit fix or npm audit fix on weekday mornings, in GitHub Actions. The package manager fixes everything it can at once, and the result is pushed as a single branch."
+  },
+  {
+    title: "audit-fix opens the pull request",
+    text: "Your Worker hears about the push and opens a pull request for it."
+  },
+  {
+    title: "Your checks decide",
+    text: "Once at least one check ran and every check has passed, the pull request is merged and its branch deleted. A pull request that touches .github/workflows/ is never merged."
+  },
+  {
+    title: "The pipeline stays current",
+    text: "When there is a newer version of the pipeline, audit-fix proposes it as a pull request that it never merges. Closing it declines that version for good."
+  }
+];
+
+const guarantees = [
+  {
+    title: "You own the whole stack",
+    text: "Your GitHub App, your Cloudflare Worker, and your repos' own GitHub Actions. There is no hosted service to sign up for, and nothing goes through anyone else's."
+  },
+  {
+    title: "One pull request, not one per package",
+    text: "The package manager's own audit fix runs over the whole lockfile, so every fixable vulnerability lands in a single pull request for that lockfile."
+  },
+  {
+    title: "No secret in your repos",
+    text: "The pipeline trades its GitHub OIDC token for a short-lived token that is scoped to that one repo and can only push a branch."
+  },
+  {
+    title: "Repo code never sees a token",
+    text: "The job that can ask for a token runs none of your repo's code. The job that runs your repo's code cannot ask for one."
+  }
+];
+
+const structuredData = [
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: siteName,
+    description: siteDescription,
+    url: siteUrl,
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Cloudflare Workers, GitHub Actions",
+    codeRepository: repoUrl,
+    author: { "@type": "Person", name: "Toby Smith", url: "https://github.com/tobysmith568" }
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faq.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer }
+    }))
+  }
+];
+---
+
+<BaseLayout structuredData={structuredData}>
+  <section class="hero page">
+    <div class="intro">
+      <h1>Vulnerable dependencies, fixed by pull request.</h1>
+      <p class="lead">
+        audit-fix runs your package manager's audit fix on a schedule, fixes everything it can in
+        one pull request, and merges it once your checks pass. All of it runs in accounts you own.
+      </p>
+
+      <p class="actions">
+        <a class="button" href="/docs/quickstart">Set it up</a>
+        <a href="/docs/how-it-works">How it works</a>
+        <a href={repoUrl}>Source on GitHub</a>
+      </p>
+    </div>
+
+    <ExamplePullRequest />
+  </section>
+
+  <section class="band" aria-labelledby="loop">
+    <div class="page">
+      <h2 id="loop">How a vulnerability becomes a merged pull request</h2>
+      <ol class="loop">
+        {
+          loop.map(step => (
+            <li>
+              <h3>{step.title}</h3>
+              <p>{step.text}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="safe">
+    <div class="page">
+      <h2 id="safe">Built to be left running</h2>
+      <dl class="guarantees">
+        {
+          guarantees.map(item => (
+            <div>
+              <dt>{item.title}</dt>
+              <dd>{item.text}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="setup">
+    <div class="page">
+      <h2 id="setup">Set it up with one command</h2>
+      <div class="setup">
+        <div>
+          <p>
+            From a clone of <a href={repoUrl}>the audit-fix repository</a>, run this. It deploys the
+            Worker, creates the GitHub App with the right permissions, stores its secrets in
+            Cloudflare, and opens the page to install it.
+          </p>
+          <p>
+            <a href="/docs/quickstart">Read the quickstart</a> for what you need first and what to expect.
+          </p>
+        </div>
+        <pre><code>bun setup</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="questions">
+    <div class="page">
+      <h2 id="questions">Questions</h2>
+      <div class="faq">
+        {
+          faq.map(item => (
+            <div>
+              <h3>{item.question}</h3>
+              <p>{item.answer}</p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3rem;
+    align-items: center;
+    padding-block: clamp(3rem, 8vw, 6rem);
+  }
+
+  @media (min-width: 62rem) {
+    .hero {
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 4rem;
+    }
+  }
+
+  .lead {
+    max-width: 36rem;
+    margin-top: 1.5rem;
+    color: var(--ink-soft);
+    font-size: var(--text-lead);
+    line-height: 1.55;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.5rem;
+    margin-top: 2rem;
+  }
+
+  .button {
+    padding: 0.7rem 1.4rem;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .button:hover {
+    filter: brightness(1.1);
+  }
+
+  .band {
+    padding-block: 3rem;
+    border-top: 1px solid var(--rule);
+  }
+
+  .band h2 {
+    max-width: 30ch;
+  }
+
+  .loop {
+    display: grid;
+    gap: 1.75rem;
+    max-width: var(--measure);
+    margin: 2rem 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+  }
+
+  .loop li {
+    position: relative;
+    padding-left: 3rem;
+    counter-increment: step;
+  }
+
+  .loop li::before {
+    content: counter(step);
+    position: absolute;
+    top: 0.1rem;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid var(--accent);
+    border-radius: 50%;
+    color: var(--accent);
+    font-size: var(--text-small);
+    font-weight: 650;
+  }
+
+  .loop p {
+    margin-top: 0.3rem;
+    color: var(--ink-soft);
+  }
+
+  .guarantees {
+    display: grid;
+    gap: 1.75rem 3rem;
+    margin: 2rem 0 0;
+  }
+
+  @media (min-width: 48rem) {
+    .guarantees {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .guarantees dt {
+    font-size: var(--text-h3);
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+
+  .guarantees dd {
+    margin: 0.3rem 0 0;
+    color: var(--ink-soft);
+  }
+
+  .setup {
+    display: grid;
+    gap: 1.5rem;
+    align-items: start;
+    margin-top: 1.5rem;
+  }
+
+  .setup p + p {
+    margin-top: 0.75rem;
+  }
+
+  .setup pre {
+    padding: 1rem 1.5rem;
+    font-size: 1.1rem;
+  }
+
+  @media (min-width: 48rem) {
+    .setup {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 3rem;
+    }
+  }
+
+  .faq {
+    display: grid;
+    gap: 2rem;
+    max-width: var(--measure);
+    margin-top: 2rem;
+  }
+
+  .faq p {
+    margin-top: 0.3rem;
+    color: var(--ink-soft);
+  }
+</style>

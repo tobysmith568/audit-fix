@@ -1,17 +1,17 @@
 # Quickstart
 
-This sets up your own audit-fix: a GitHub App and a Cloudflare Worker that you own. The pipelines it puts in your repos depend on nothing hosted by anyone else. To understand what is being set up, read [how it works](how-it-works.md).
+This sets up your own audit-fix: a GitHub App and a Cloudflare Worker that you own, so nothing goes through a service that anyone else runs. The pipelines it puts in your repos depend on nothing hosted by anyone else either. To understand what is being set up, read [how it works](how-it-works.md).
 
 ## Before you start
 
 - **bun** and **Node 22.12 or newer**. If you use [mise](https://mise.jdx.dev), `mise install` sets up both.
 - A **Cloudflare account**. The free plan is enough.
 - A **GitHub account or organisation** that will own the app and the repos it serves.
-- A clone of this repository.
+- A clone of the [audit-fix repository](https://github.com/tobysmith568/audit-fix).
 
 ## Run it
 
-From the root of the clone:
+From the root of your clone:
 
 ```sh
 bun setup
@@ -33,7 +33,7 @@ The script is [apps/setup/src/setup.ts](../apps/setup/src/setup.ts), and each st
 2. Checks you are logged in to Cloudflare, and runs `wrangler login` if you are not.
 3. Creates the queue `audit-fix-sync`, if it does not exist.
 4. Deploys the Worker, `audit-fix`, and reads its address.
-5. Creates the GitHub App from [app-manifest.json](../app-manifest.json). GitHub's manifest flow sends the app's ID, private key and webhook secret back to a small server that the script runs on your own machine, only until it has them.
+5. Creates the GitHub App from [app-manifest.json](../apps/github-app/app-manifest.json). GitHub's manifest flow sends the app's ID, private key and webhook secret back to a small server that the script runs on your own machine, only until it has them.
 6. Stores those, together with the owner and the Worker's address, as the Worker's secrets. They go straight from GitHub to Cloudflare, so the private key is never written to disk.
 7. Opens the app's install page.
 
