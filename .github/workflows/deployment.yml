@@ -1,0 +1,63 @@
+name: Deployment
+run-name: Deployment for ${{ github.ref_name }}
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+defaults:
+  run:
+    shell: pwsh
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  website-build:
+    name: Website Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Build the website
+        run: bunx turbo run build --filter=@audit-fix/website
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload the website
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/website/dist
+
+  website-deploy:
+    name: Website Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      - website-build
+
+    environment:
+      name: Website
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
