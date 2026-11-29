@@ -37,6 +37,8 @@ The script is [apps/setup/src/setup.ts](../apps/setup/src/setup.ts), and each st
 6. Stores those, together with the owner and the Worker's address, as the Worker's secrets. They go straight from GitHub to Cloudflare, so the private key is never written to disk.
 7. Opens the app's install page.
 
+If you would rather give the Worker its settings yourself, `bun run github-app --worker-url https://audit-fix.your-name.workers.dev` creates just the GitHub App. It ends on a page that shows the settings and the command that stores them, and GitHub shows the private key only once, so that page cannot be opened again.
+
 It talks only to Cloudflare, GitHub, and your own Worker.
 
 App names are unique across GitHub. If "Audit Fix" is taken, GitHub asks you to pick another name on the confirmation page.
