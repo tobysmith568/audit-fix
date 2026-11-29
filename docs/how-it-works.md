@@ -40,7 +40,7 @@ The Worker generates `.github/workflows/audit-fix.yml` for each repo, so it is n
 
 The pipeline is the same whatever lockfiles a repo has, apart from its schedule and the Worker's address. It runs on a weekday schedule (a time derived from the repo's name, so repos do not all run at once) and can be started by hand. It has a `plan` job, and a `fix` job and a `propose` job for each package manager, whose jobs are skipped when the repo has none of its lockfiles:
 
-- **`plan`** reads [`.audit-fix.yml`](#choosing-the-lockfiles) and makes a list of lockfiles for each package manager, filtering the config by file name. It only parses the file, and runs none of the repo's code. It checks very little: a file that is missing, is not YAML, or has no list of `lockfiles` fails the job, and so the run, and an entry that is not a lockfile of a manager audit-fix supports is left out.
+- **`plan`** reads [`.audit-fix.yml`](#choosing-the-lockfiles) and makes a list of lockfiles for each package manager, filtering the config by file name. Each entry also carries the commit message for its fix, chosen by [`conventionalCommits`](#commit-messages-and-pull-request-titles). It only parses the file, and runs none of the repo's code. It checks very little: a file that is missing, is not YAML, or has no list of `lockfiles` fails the job, and so the run, and an entry that is not a lockfile of a manager audit-fix supports is left out.
 - **`fix`** is a job for each package manager, and runs once for each of that manager's lockfiles, as a matrix, in the lockfile's own directory. One lockfile failing does not stop the others. Each run installs, runs the package manager's audit fix, and uploads a patch of that lockfile's own files.
 - **`propose`** is the same shape: a job for each manager, and a run for each of its lockfiles. When the lockfile's patch has something in it, it applies the patch, gets a token from the Worker, and pushes a branch. The branch is named after the lockfile's path, with every run of punctuation turned into a dash: `chore/audit-fix/bun-lock` for `bun.lock` at the root, and `chore/audit-fix/apps-web-bun-lock` for `apps/web/bun.lock`. It is flat because git cannot hold both `chore/audit-fix/a` and `chore/audit-fix/a/b`.
 
@@ -64,7 +64,17 @@ ignore:
   - ./fixtures/bun.lock
 ```
 
-Each entry is the path to a lockfile from the root of the repo. The file name says which package manager it is, and the directory is where the fix runs. The pipeline does not check a path beyond finding which package manager it is: it passes each one to commands only as a quoted value, never as part of a command, and a path that does not work fails its own run. The Worker is stricter about what it writes into the file, and only proposes paths made of letters, digits and `. _ @ + - /`. `ignore` lists lockfiles that audit-fix must never propose. The file is yours: audit-fix only edits the `lockfiles` list, and keeps your comments and any other keys as they were.
+Each entry is the path to a lockfile from the root of the repo. The file name says which package manager it is, and the directory is where the fix runs. The pipeline does not check a path beyond finding which package manager it is: it passes each one to commands only as a quoted value, never as part of a command, and a path that does not work fails its own run. The Worker is stricter about what it writes into the file, and only proposes paths made of letters, digits and `. _ @ + - /`. `ignore` lists lockfiles that audit-fix must never propose. The file is yours: audit-fix only edits the `lockfiles` list (and writes `conventionalCommits` once, when it first creates the file), and keeps your comments and any other keys as they were.
+
+### Commit messages and pull request titles
+
+```yaml
+conventionalCommits: false
+```
+
+With `conventionalCommits: true`, the commit and pull request title of each fix is written as a conventional commit, such as `fix(deps): audit fix bun.lock`. With `false`, or with no setting at all, it is plain: `Audit fix bun.lock`. The commits of the pull requests that change the pipeline and this file follow the same setting. Branch names do not: they are the same either way.
+
+When the Worker writes this file for the first time, it reads the last 10 commits on the default branch and chooses the value. Merge commits, reverts that git wrote and commits by bots (audit-fix's own among them) are not counted. The setting is `true` only when at least half of the rest are conventional and there are at least 3 of them to go on, so with too little history it is `false`. After that the value is yours: the Worker never changes it, and the pipeline reads it on every run, so a change takes effect at once, with no pull request. Only a value of exactly `true` turns it on.
 
 The Worker proposes changes to this file when lockfiles come and go (see below), and it never merges them. A person decides which lockfiles are fixed by merging, editing or closing those pull requests.
 

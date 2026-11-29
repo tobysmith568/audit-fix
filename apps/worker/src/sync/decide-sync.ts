@@ -1,5 +1,6 @@
 import type { PullRequest, RepoRef } from "../github/github";
 import { packageManagers } from "../package-managers/registry";
+import { detectConventionalCommits, type CommitSample } from "../repo-config/detect-commit-style";
 import { editRepoConfig, newRepoConfig } from "../repo-config/edit-repo-config";
 import { parseRepoConfig, repoConfigPath } from "../repo-config/repo-config";
 import { desiredTargets, recognised } from "../targets/desired-targets";
@@ -42,6 +43,12 @@ export interface RepoFacts {
   configContent: string | null;
   /** What the generated pipeline needs to know about the repo. */
   render: RenderSettings;
+  /**
+   * The latest commits on the default branch, newest first, or null when they have not been read. They say which
+   * style of commit message a repo uses, which matters only when the config file is about to be written for the
+   * first time, so they are read only when `planSync` asks for them.
+   */
+  recentCommits: readonly CommitSample[] | null;
 }
 
 /** A file a proposal writes. A null content deletes the file. */
@@ -54,6 +61,8 @@ export interface PlannedFile {
 
 export type SyncPlan =
   | { kind: "skip"; reason: string }
+  /** A change is needed and writes the config for the first time, so the repo's recent commits are needed to plan it. */
+  | { kind: "needs-commits" }
   | {
       kind: "change";
       change: SyncChange;
@@ -130,12 +139,14 @@ export const planSync = (facts: RepoFacts): SyncPlan => {
     if (facts.pipelineContent === null) {
       return { kind: "skip", reason: "there is no supported lockfile and no pipeline" };
     }
+    // No lockfiles means no config is written, so there is nothing to detect: the file's own setting, or its absence.
     const summary: SyncSummary = {
       change: "remove",
       pipeline: true,
       added: [],
       removed: [],
-      lockfiles
+      lockfiles,
+      conventionalCommits: parsed.config.conventionalCommits
     };
     const text = syncPullRequestText(summary);
     return {
@@ -161,8 +172,25 @@ export const planSync = (facts: RepoFacts): SyncPlan => {
     return { kind: "skip", reason: "the pipeline and the config are up to date" };
   }
 
+  // The config file's setting is the person's to choose and is never changed once the file exists. Only a repo
+  // with no config yet has it chosen for it, from the commits it already has.
+  const writingConfigFirst = facts.configContent === null;
+  if (writingConfigFirst && facts.recentCommits === null) {
+    return { kind: "needs-commits" };
+  }
+  const conventionalCommits = writingConfigFirst
+    ? detectConventionalCommits(facts.recentCommits ?? [])
+    : parsed.config.conventionalCommits;
+
   const change: SyncChange = facts.pipelineContent === null ? "create" : "update";
-  const summary: SyncSummary = { change, pipeline: pipelineChanged, added, removed, lockfiles };
+  const summary: SyncSummary = {
+    change,
+    pipeline: pipelineChanged,
+    added,
+    removed,
+    lockfiles,
+    conventionalCommits
+  };
   const text = syncPullRequestText(summary);
   const files: PlannedFile[] = [];
   if (pipelineChanged) {
@@ -171,7 +199,7 @@ export const planSync = (facts: RepoFacts): SyncPlan => {
   if (configChanged) {
     const content =
       facts.configContent === null
-        ? newRepoConfig(lockfiles)
+        ? newRepoConfig(lockfiles, conventionalCommits)
         : editRepoConfig(facts.configContent, { add: added, remove: removed });
     files.push({ path: repoConfigPath, content, message: text.configCommitMessage });
   }

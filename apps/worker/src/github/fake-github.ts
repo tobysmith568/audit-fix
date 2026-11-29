@@ -86,6 +86,8 @@ interface FakeCommit {
   sha: string;
   message: string;
   authorLogin: string | null;
+  /** The commit this one was made on top of. Null for a repo's first commit. */
+  parent: string | null;
   files: ReadonlyMap<string, string>;
 }
 
@@ -167,7 +169,7 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
     const initialEntries = Object.entries(options?.files ?? {});
     const initialFiles = new Map(initialEntries);
     const { owner } = splitRepo(name);
-    const initial = this.makeCommit("initial", initialFiles, "Initial commit", owner);
+    const initial = this.makeCommit("initial", initialFiles, "Initial commit", owner, null);
     this.repos.set(name, {
       name,
       defaultBranch,
@@ -212,6 +214,20 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
   seedFiles(repo: RepoRef, files: Record<string, string | null>): string {
     const state = this.requireRepo(repo);
     return this.pushTo(repo, state.defaultBranch, files);
+  }
+
+  /** Commits that change no files on the default branch, oldest first, as if people had pushed them. */
+  seedCommits(
+    repo: RepoRef,
+    commits: readonly { message: string; authorLogin?: string | null }[]
+  ): void {
+    const state = this.requireRepo(repo);
+    for (const { message, authorLogin } of commits) {
+      const parent = this.headCommit(state, state.defaultBranch);
+      const author = authorLogin === undefined ? this.botLogin : authorLogin;
+      const commit = this.commitOn(state, parent, {}, message, author);
+      state.branches.set(state.defaultBranch, commit.sha);
+    }
   }
 
   /** Creates a branch from the head of the default branch, optionally with changes on it. */
@@ -551,6 +567,23 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
     });
   }
 
+  listCommits(repo: RepoRef, branch: string, limit: number): Promise<Commit[]> {
+    return this.run("listCommits", [repo, branch, limit], () => {
+      const state = this.requireRepo(repo);
+      const found: Commit[] = [];
+      let current: FakeCommit | undefined = this.headCommit(state, branch);
+      while (current !== undefined && found.length < limit) {
+        found.push({
+          sha: current.sha,
+          message: current.message,
+          authorLogin: current.authorLogin
+        });
+        current = current.parent === null ? undefined : state.commits.get(current.parent);
+      }
+      return found;
+    });
+  }
+
   createPullRequest(
     repo: RepoRef,
     input: { title: string; body: string; head: string; base: string }
@@ -780,7 +813,7 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
         files.set(path, content);
       }
     }
-    const commit = this.makeCommit(state.name, files, message, authorLogin);
+    const commit = this.makeCommit(state.name, files, message, authorLogin, parent.sha);
     state.commits.set(commit.sha, commit);
     return commit;
   }
@@ -789,11 +822,12 @@ export class FakeGitHub implements AppGitHub, InstallationGitHub {
     label: string,
     files: ReadonlyMap<string, string>,
     message: string,
-    authorLogin: string | null
+    authorLogin: string | null,
+    parent: string | null
   ): FakeCommit {
     const seed = `${label}:${++this.shaCounter}`;
     const sha = createHash("sha1").update(seed).digest("hex");
-    return { sha, message, authorLogin, files };
+    return { sha, message, authorLogin, parent, files };
   }
 
   private changedPaths(state: FakeRepo, baseBranch: string, headSha: string): string[] {

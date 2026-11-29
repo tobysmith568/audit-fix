@@ -24,10 +24,28 @@ const header = [
   "#     - ./path/to/bun.lock"
 ];
 
-/** The file for a repo that has none. */
-export const newRepoConfig = (lockfiles: readonly string[]): string => {
+const conventionalCommitsComment = [
+  "# Whether audit-fix writes commit messages and pull request titles as conventional commits, for example",
+  '# "fix(deps): audit fix bun.lock", or plainly, as "Audit fix bun.lock". It was chosen from the latest commits in this',
+  "# repository when this file was created. Change it to whichever you prefer: audit-fix never changes it."
+];
+
+/** The file for a repo that has none. `conventionalCommits` is what audit-fix worked out from the repo's commits. */
+export const newRepoConfig = (
+  lockfiles: readonly string[],
+  conventionalCommits: boolean
+): string => {
   const entries = lockfiles.map(path => `  - ./${path}`);
-  return [...header, "", "lockfiles:", ...entries, ""].join("\n");
+  return [
+    ...header,
+    "",
+    ...conventionalCommitsComment,
+    `conventionalCommits: ${conventionalCommits}`,
+    "",
+    "lockfiles:",
+    ...entries,
+    ""
+  ].join("\n");
 };
 
 /** The existing file with the edit applied. The file must already be valid YAML, which `parseRepoConfig` checks. */

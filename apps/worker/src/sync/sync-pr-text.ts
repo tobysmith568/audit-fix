@@ -24,6 +24,8 @@ export interface SyncSummary {
   removed: readonly string[];
   /** Every lockfile that will be fixed once the change is merged. */
   lockfiles: readonly string[];
+  /** Whether commit messages are written as conventional commits. Titles are the same either way. */
+  conventionalCommits: boolean;
 }
 
 export interface SyncPullRequestText {
@@ -42,12 +44,21 @@ export const syncPullRequestText = (summary: SyncSummary): SyncPullRequestText =
   const neverMerged =
     "This pull request is never merged automatically. Closing it declines it, and audit-fix will not propose the same thing again.";
   const lockfileList = summary.lockfiles.map(path => `- \`${path}\``).join("\n");
-  const configCommitMessage = "chore(ci): update the lockfiles audit-fix fixes";
+  const message = (conventional: string, plain: string): string => {
+    return summary.conventionalCommits ? conventional : plain;
+  };
+  const configCommitMessage = message(
+    "chore(ci): update the lockfiles audit-fix fixes",
+    "Update the lockfiles audit-fix fixes"
+  );
 
   if (summary.change === "remove") {
     return {
       title: "Remove the audit-fix pipeline",
-      commitMessage: "chore(ci): remove the audit-fix pipeline",
+      commitMessage: message(
+        "chore(ci): remove the audit-fix pipeline",
+        "Remove the audit-fix pipeline"
+      ),
       configCommitMessage,
       body: [
         `This repository no longer has a lockfile that audit-fix supports, so ${pipeline} has nothing to fix. This pull request removes it.`,
@@ -79,8 +90,11 @@ export const syncPullRequestText = (summary: SyncSummary): SyncPullRequestText =
   if (summary.change === "create") {
     return {
       title: "Add the audit-fix pipeline",
-      commitMessage: "chore(ci): add the audit-fix pipeline",
-      configCommitMessage: "chore(ci): list the lockfiles audit-fix fixes",
+      commitMessage: message("chore(ci): add the audit-fix pipeline", "Add the audit-fix pipeline"),
+      configCommitMessage: message(
+        "chore(ci): list the lockfiles audit-fix fixes",
+        "List the lockfiles audit-fix fixes"
+      ),
       body: [
         `This repository has lockfiles that audit-fix can keep free of known vulnerabilities, but it has no audit-fix pipeline yet. This pull request adds ${files}.`,
         lockfilesText,
@@ -99,7 +113,10 @@ export const syncPullRequestText = (summary: SyncSummary): SyncPullRequestText =
     : [];
   return {
     title: updateTitle(summary.pipeline, configChanged),
-    commitMessage: "chore(ci): update the audit-fix pipeline",
+    commitMessage: message(
+      "chore(ci): update the audit-fix pipeline",
+      "Update the audit-fix pipeline"
+    ),
     configCommitMessage,
     body: [
       `This pull request changes ${files}.`,

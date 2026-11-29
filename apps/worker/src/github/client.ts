@@ -58,6 +58,8 @@ const commitSchema = z.object({
   author: z.object({ login: z.string() }).nullable()
 });
 
+const commitsSchema = z.array(commitSchema);
+
 const pullRequestSchema = z.object({
   number: z.number(),
   title: z.string(),
@@ -212,6 +214,26 @@ export const createInstallationGitHub = (
         message: data.commit.message,
         authorLogin: data.author === null ? null : data.author.login
       };
+    },
+
+    listCommits: async (repo, branch, limit) => {
+      const target = `${repoPath(repo)}/commits`;
+      const query = { sha: branch, per_page: limit };
+      let data: z.output<typeof commitsSchema>;
+      try {
+        data = await http.request("GET", target, commitsSchema, { query });
+      } catch (error) {
+        // A repo with no commits at all is a 409. A branch that does not exist is a 404, which is for the caller to hear.
+        if (error instanceof GitHubError && error.status === 409) {
+          return [];
+        }
+        throw error;
+      }
+      return data.map(item => ({
+        sha: item.sha,
+        message: item.commit.message,
+        authorLogin: item.author === null ? null : item.author.login
+      }));
     },
 
     createPullRequest: async (repo, input) => {

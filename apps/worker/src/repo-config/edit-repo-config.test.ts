@@ -10,7 +10,7 @@ describe("editing the repo config", () => {
 
   describe("newRepoConfig", () => {
     it("lists the lockfiles, and explains the file and how to ignore a lockfile", () => {
-      const text = newRepoConfig(["bun.lock", "apps/web/bun.lock"]);
+      const text = newRepoConfig(["bun.lock", "apps/web/bun.lock"], false);
 
       const firstActual = lockfilesOf(text);
       expect(firstActual).toEqual(["./bun.lock", "./apps/web/bun.lock"]);
@@ -21,7 +21,53 @@ describe("editing the repo config", () => {
     });
   });
 
+  describe("newRepoConfig and the conventional commits setting", () => {
+    const settingOf = (text: string): boolean | null => {
+      const parsed = parseRepoConfig(text);
+      return parsed.kind === "config" ? parsed.config.conventionalCommits : null;
+    };
+
+    it("writes the setting it was given, with a comment saying what it is", () => {
+      const on = newRepoConfig(["bun.lock"], true);
+      const off = newRepoConfig(["bun.lock"], false);
+
+      const firstActual = settingOf(on);
+      expect(firstActual).toBe(true);
+      expect(on).toContain("conventionalCommits: true");
+      const secondActual = settingOf(off);
+      expect(secondActual).toBe(false);
+      expect(off).toContain("conventionalCommits: false");
+      expect(off).toContain("audit-fix never changes it");
+    });
+  });
+
   describe("editRepoConfig", () => {
+    it("never touches the conventional commits setting or its comment", () => {
+      const current = [
+        "# plain messages, please",
+        "conventionalCommits: false # on purpose",
+        "lockfiles:",
+        "  - ./old/bun.lock",
+        ""
+      ].join("\n");
+
+      const added = editRepoConfig(current, { add: ["new/bun.lock"], remove: [] });
+      const removed = editRepoConfig(current, { add: [], remove: ["old/bun.lock"] });
+
+      const expectedAdded = [
+        "# plain messages, please",
+        "conventionalCommits: false # on purpose",
+        "lockfiles:",
+        "  - ./old/bun.lock",
+        "  - ./new/bun.lock",
+        ""
+      ].join("\n");
+      expect(added).toBe(expectedAdded);
+      expect(removed).toContain(
+        "# plain messages, please\nconventionalCommits: false # on purpose\n"
+      );
+    });
+
     it("adds entries at the end of the list", () => {
       const text = editRepoConfig("lockfiles:\n  - ./bun.lock\n", {
         add: ["apps/web/bun.lock"],

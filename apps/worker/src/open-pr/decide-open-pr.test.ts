@@ -132,6 +132,15 @@ describe("opening pull requests", () => {
       expect(decision).toMatchObject({ title: "fix(deps): npm audit fix", body: "" });
     });
 
+    it("titles the pull request with a plain commit subject just as it does a conventional one", () => {
+      const decision = decide({
+        commitMessage:
+          "Audit fix apps/web/bun.lock\n\nOpened by https://github.com/me/app/actions/runs/1"
+      });
+
+      expect(decision).toMatchObject({ title: "Audit fix apps/web/bun.lock" });
+    });
+
     it("copes with Windows line endings and trailing blank lines", () => {
       const decision = decide({ commitMessage: "Title\r\n\r\nBody line\r\n\r\n\r\n" });
 

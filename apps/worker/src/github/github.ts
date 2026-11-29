@@ -106,6 +106,8 @@ export interface InstallationGitHub {
   /** A no-op if the branch is already gone (GitHub may delete merged branches itself). */
   deleteBranch(repo: RepoRef, branch: string): Promise<void>;
   getCommit(repo: RepoRef, sha: string): Promise<Commit>;
+  /** Up to `limit` of the newest commits on a branch, newest first. An empty repo has none. A branch that does not exist is a 404. */
+  listCommits(repo: RepoRef, branch: string, limit: number): Promise<Commit[]>;
   createPullRequest(
     repo: RepoRef,
     input: { title: string; body: string; head: string; base: string }

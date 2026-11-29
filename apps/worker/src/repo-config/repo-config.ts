@@ -15,6 +15,8 @@ export interface RepoConfig {
   lockfiles: string[];
   /** Paths of lockfiles that audit-fix must never propose, as written in the file. */
   ignore: string[];
+  /** Whether commit messages and pull request titles are written as conventional commits. Absent means false. */
+  conventionalCommits: boolean;
 }
 
 export type ParsedRepoConfig =
@@ -22,12 +24,18 @@ export type ParsedRepoConfig =
 
 const pathText = z.string();
 const pathList = z.array(pathText).nullish();
-const schema = z.looseObject({ lockfiles: pathList, ignore: pathList });
+const schema = z.looseObject({
+  lockfiles: pathList,
+  ignore: pathList,
+  conventionalCommits: z.boolean().nullish()
+});
+
+const nothingListed = (): RepoConfig => ({ lockfiles: [], ignore: [], conventionalCommits: false });
 
 /** A missing file, an empty one and one with only comments all mean the same: nothing listed. */
 export const parseRepoConfig = (text: string | null): ParsedRepoConfig => {
   if (text === null) {
-    return { kind: "config", config: { lockfiles: [], ignore: [] } };
+    return { kind: "config", config: nothingListed() };
   }
 
   let document: unknown;
@@ -41,7 +49,7 @@ export const parseRepoConfig = (text: string | null): ParsedRepoConfig => {
     };
   }
   if (document === null || document === undefined) {
-    return { kind: "config", config: { lockfiles: [], ignore: [] } };
+    return { kind: "config", config: nothingListed() };
   }
 
   const result = schema.safeParse(document);
@@ -54,7 +62,11 @@ export const parseRepoConfig = (text: string | null): ParsedRepoConfig => {
   }
   return {
     kind: "config",
-    config: { lockfiles: result.data.lockfiles ?? [], ignore: result.data.ignore ?? [] }
+    config: {
+      lockfiles: result.data.lockfiles ?? [],
+      ignore: result.data.ignore ?? [],
+      conventionalCommits: result.data.conventionalCommits ?? false
+    }
   };
 };
 

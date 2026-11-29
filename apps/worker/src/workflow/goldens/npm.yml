@@ -37,9 +37,10 @@ jobs:
         run: |
           lockfiles=$(yq --exit-status '.lockfiles' .audit-fix.yml)
           paths=$(yq 'map(sub("^\./", "")) | unique' <<< "${lockfiles}")
+          title_start=$(yq 'if .conventionalCommits == true then "fix(deps): audit fix" else "Audit fix" end' .audit-fix.yml)
 
           npm_paths=$(yq 'map(select(test("(^|/)package-lock\.json$")))' <<< "${paths}")
-          npm_matrix=$(yq --output-format=json --indent=0 'map({"prefix": sub("package-lock\.json$", ""), "key": sub("[^A-Za-z0-9]+", "-")})' <<< "${npm_paths}")
+          npm_matrix=$(TITLE_START="${title_start}" yq --output-format=json --indent=0 'map({"prefix": sub("package-lock\.json$", ""), "key": sub("[^A-Za-z0-9]+", "-"), "title": strenv(TITLE_START) + " " + .})' <<< "${npm_paths}")
           echo "npm=${npm_matrix}" >> "$GITHUB_OUTPUT"
 
   npm-fix:
@@ -152,10 +153,11 @@ jobs:
           git checkout -B "chore/audit-fix/${KEY}"
           git add -- "${PREFIX}package.json" "${PREFIX}package-lock.json"
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit \
-            --message "fix(deps): audit fix ${PREFIX}package-lock.json" \
+            --message "${TITLE}" \
             --message "Opened by ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           git push --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "chore/audit-fix/${KEY}"
         env:
           PREFIX: ${{ matrix.prefix }}
           KEY: ${{ matrix.key }}
+          TITLE: ${{ matrix.title }}
           TOKEN: ${{ steps.token.outputs.token }}

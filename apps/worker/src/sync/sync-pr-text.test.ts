@@ -11,6 +11,7 @@ describe("syncPullRequestText", () => {
     added: [],
     removed: [],
     lockfiles: ["bun.lock"],
+    conventionalCommits: true,
     ...overrides
   });
   const changes: SyncChange[] = ["create", "update", "remove"];
@@ -27,6 +28,40 @@ describe("syncPullRequestText", () => {
     const messages = texts.map(text => text.commitMessage);
     expect(new Set(titles).size).toBe(3);
     expect(new Set(messages).size).toBe(3);
+  });
+
+  describe("the style of the commit messages", () => {
+    it("writes conventional commit messages when asked to", () => {
+      const create = textFor({ change: "create", conventionalCommits: true });
+      const update = textFor({ change: "update", conventionalCommits: true });
+      const remove = textFor({ change: "remove", conventionalCommits: true });
+
+      expect(create.commitMessage).toBe("chore(ci): add the audit-fix pipeline");
+      expect(create.configCommitMessage).toBe("chore(ci): list the lockfiles audit-fix fixes");
+      expect(update.commitMessage).toBe("chore(ci): update the audit-fix pipeline");
+      expect(update.configCommitMessage).toBe("chore(ci): update the lockfiles audit-fix fixes");
+      expect(remove.commitMessage).toBe("chore(ci): remove the audit-fix pipeline");
+    });
+
+    it("writes plain commit messages when not asked for conventional ones", () => {
+      const create = textFor({ change: "create", conventionalCommits: false });
+      const update = textFor({ change: "update", conventionalCommits: false });
+      const remove = textFor({ change: "remove", conventionalCommits: false });
+
+      expect(create.commitMessage).toBe("Add the audit-fix pipeline");
+      expect(create.configCommitMessage).toBe("List the lockfiles audit-fix fixes");
+      expect(update.commitMessage).toBe("Update the audit-fix pipeline");
+      expect(update.configCommitMessage).toBe("Update the lockfiles audit-fix fixes");
+      expect(remove.commitMessage).toBe("Remove the audit-fix pipeline");
+    });
+
+    it.each(changes)("gives a %s pull request the same title and body in either style", change => {
+      const conventional = textFor({ change, added: ["a/bun.lock"], conventionalCommits: true });
+      const plain = textFor({ change, added: ["a/bun.lock"], conventionalCommits: false });
+
+      expect(plain.title).toBe(conventional.title);
+      expect(plain.body).toBe(conventional.body);
+    });
   });
 
   it.each(changes)(

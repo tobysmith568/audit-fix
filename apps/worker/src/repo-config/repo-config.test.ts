@@ -9,12 +9,19 @@ describe("parseRepoConfig", () => {
 
     expect(parsed).toEqual({
       kind: "config",
-      config: { lockfiles: ["./bun.lock", "./a/bun.lock"], ignore: ["./b/bun.lock"] }
+      config: {
+        lockfiles: ["./bun.lock", "./a/bun.lock"],
+        ignore: ["./b/bun.lock"],
+        conventionalCommits: false
+      }
     });
   });
 
   it("treats a missing file, an empty one and one of only comments as listing nothing", () => {
-    const nothing: ParsedRepoConfig = { kind: "config", config: { lockfiles: [], ignore: [] } };
+    const nothing: ParsedRepoConfig = {
+      kind: "config",
+      config: { lockfiles: [], ignore: [], conventionalCommits: false }
+    };
 
     const firstActual = parseRepoConfig(null);
     expect(firstActual).toEqual(nothing);
@@ -27,13 +34,57 @@ describe("parseRepoConfig", () => {
   it("treats a key with no value as an empty list", () => {
     const parsed = parseRepoConfig("lockfiles:\nignore:\n");
 
-    expect(parsed).toEqual({ kind: "config", config: { lockfiles: [], ignore: [] } });
+    expect(parsed).toEqual({
+      kind: "config",
+      config: { lockfiles: [], ignore: [], conventionalCommits: false }
+    });
   });
 
   it("leaves keys it does not know alone", () => {
     const parsed = parseRepoConfig("schedule: weekly\nlockfiles:\n  - bun.lock\n");
 
-    expect(parsed).toEqual({ kind: "config", config: { lockfiles: ["bun.lock"], ignore: [] } });
+    expect(parsed).toEqual({
+      kind: "config",
+      config: { lockfiles: ["bun.lock"], ignore: [], conventionalCommits: false }
+    });
+  });
+
+  describe("conventionalCommits", () => {
+    const valueOf = (text: string | null): boolean | null => {
+      const parsed = parseRepoConfig(text);
+      return parsed.kind === "config" ? parsed.config.conventionalCommits : null;
+    };
+
+    it("is true only when the file says true", () => {
+      const actual = valueOf("conventionalCommits: true\nlockfiles:\n  - bun.lock\n");
+
+      expect(actual).toBe(true);
+    });
+
+    it("is false when the file says false", () => {
+      const actual = valueOf("conventionalCommits: false\nlockfiles:\n  - bun.lock\n");
+
+      expect(actual).toBe(false);
+    });
+
+    it("is false when the key is missing, has no value, or the file is missing or empty", () => {
+      const missing = valueOf("lockfiles:\n  - bun.lock\n");
+      const noValue = valueOf("conventionalCommits:\nlockfiles:\n  - bun.lock\n");
+      const noFile = valueOf(null);
+      const empty = valueOf("# nothing yet\n");
+
+      expect(missing).toBe(false);
+      expect(noValue).toBe(false);
+      expect(noFile).toBe(false);
+      expect(empty).toBe(false);
+    });
+
+    it("reports a value that is not true or false, naming the key", () => {
+      const parsed = parseRepoConfig("conventionalCommits: yes please\n");
+
+      expect(parsed.kind).toBe("invalid");
+      expect(parsed.kind === "invalid" ? parsed.reason : "").toContain("conventionalCommits");
+    });
   });
 
   it("reports a file that is not YAML", () => {

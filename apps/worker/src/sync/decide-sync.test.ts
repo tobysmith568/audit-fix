@@ -34,6 +34,7 @@ describe("syncing a repo's pipeline", () => {
     truncated: false,
     pipelineContent: null,
     render,
+    recentCommits: [],
     ...lockfiles(bun),
     ...overrides
   });
@@ -47,7 +48,7 @@ describe("syncing a repo's pipeline", () => {
   const change = (overrides: Partial<RepoFacts> = {}) => {
     const result = plan(overrides);
     if (result.kind !== "change") {
-      throw new Error(`Expected a change but got: ${result.reason}`);
+      throw new Error(`Expected a change but got: ${JSON.stringify(result)}`);
     }
     return result;
   };
@@ -339,6 +340,187 @@ describe("syncing a repo's pipeline", () => {
 
         const looksLikeAnAuditFixBranch = result.branch.startsWith("chore/audit-fix/");
         expect(looksLikeAnAuditFixBranch).toBe(false);
+      });
+    });
+
+    describe("the style of commit messages", () => {
+      const person = (message: string) => ({ message, authorLogin: "alice" });
+      const conventionalHistory = [person("feat: a"), person("fix: b"), person("chore: c")];
+      const plainHistory = [person("Add a"), person("Fix b"), person("Tidy c")];
+      const messagesOf = (result: { files: { message: string }[] }) => {
+        return result.files.map(file => file.message);
+      };
+      const withConfig = (text: string) => ({
+        configContent: text,
+        paths: ["package.json", "bun.lock"]
+      });
+
+      describe("for a repo with no config yet", () => {
+        it("asks for the repo's recent commits before it can plan", () => {
+          const result = plan({
+            ...lockfiles(),
+            paths: ["package.json", "bun.lock"],
+            recentCommits: null
+          });
+
+          expect(result).toEqual({ kind: "needs-commits" });
+        });
+
+        it("writes conventionalCommits: true, and conventional messages, when the commits are conventional", () => {
+          const result = change({
+            ...lockfiles(),
+            paths: ["package.json", "bun.lock"],
+            recentCommits: conventionalHistory
+          });
+
+          const config = written(result, ".audit-fix.yml");
+          expect(config).toContain("conventionalCommits: true");
+          const messages = messagesOf(result);
+          expect(messages).toEqual([
+            "chore(ci): add the audit-fix pipeline",
+            "chore(ci): list the lockfiles audit-fix fixes"
+          ]);
+        });
+
+        it("writes conventionalCommits: false, and plain messages, when the commits are plain", () => {
+          const result = change({
+            ...lockfiles(),
+            paths: ["package.json", "bun.lock"],
+            recentCommits: plainHistory
+          });
+
+          const config = written(result, ".audit-fix.yml");
+          expect(config).toContain("conventionalCommits: false");
+          const messages = messagesOf(result);
+          expect(messages).toEqual([
+            "Add the audit-fix pipeline",
+            "List the lockfiles audit-fix fixes"
+          ]);
+        });
+
+        it("writes false when there are too few commits to tell", () => {
+          const result = change({
+            ...lockfiles(),
+            paths: ["package.json", "bun.lock"],
+            recentCommits: [person("feat: only one")]
+          });
+
+          const config = written(result, ".audit-fix.yml");
+          expect(config).toContain("conventionalCommits: false");
+        });
+
+        it("does not ask for the commits when there is nothing to propose", () => {
+          const result = plan({ ...lockfiles(), paths: [], recentCommits: null });
+
+          expect(result.kind).toBe("skip");
+        });
+
+        it("does not ask for the commits to remove a pipeline, which writes no config", () => {
+          const result = plan({
+            ...lockfiles(),
+            paths: [],
+            pipelineContent: pipeline,
+            recentCommits: null
+          });
+
+          expect(result.kind).toBe("change");
+        });
+      });
+
+      describe("for a repo that has a config", () => {
+        const listed = "lockfiles:\n  - ./bun.lock\n";
+
+        it("never asks for the commits, whatever the file says", () => {
+          const missing = plan({ ...withConfig(listed), recentCommits: null });
+          const on = plan({
+            ...withConfig(`conventionalCommits: true\n${listed}`),
+            recentCommits: null
+          });
+
+          expect(missing.kind).toBe("change");
+          expect(on.kind).toBe("change");
+        });
+
+        it("uses conventional messages when the file says true, even if the commits are plain", () => {
+          const result = change({
+            ...withConfig(`conventionalCommits: true\n${listed}`),
+            recentCommits: plainHistory
+          });
+
+          const messages = messagesOf(result);
+          expect(messages).toEqual(["chore(ci): add the audit-fix pipeline"]);
+        });
+
+        it("uses plain messages when the file says false, even if the commits are conventional", () => {
+          const result = change({
+            ...withConfig(`conventionalCommits: false\n${listed}`),
+            recentCommits: conventionalHistory
+          });
+
+          const messages = messagesOf(result);
+          expect(messages).toEqual(["Add the audit-fix pipeline"]);
+        });
+
+        it("treats a missing setting as false, and does not add it", () => {
+          const result = change({
+            ...withConfig(`${listed}ignore:\n  - ./x/bun.lock\n`),
+            paths: ["package.json", "bun.lock", "a/package.json", "a/bun.lock"],
+            recentCommits: conventionalHistory
+          });
+
+          const messages = messagesOf(result);
+          expect(messages).toEqual([
+            "Add the audit-fix pipeline",
+            "List the lockfiles audit-fix fixes"
+          ]);
+          const config = written(result, ".audit-fix.yml");
+          expect(config).not.toContain("conventionalCommits");
+        });
+
+        it("keeps the setting and its comment when it adds a lockfile to the list", () => {
+          const current =
+            "# mine\nconventionalCommits: true # on purpose\nlockfiles:\n  - ./bun.lock\n";
+
+          const result = change({
+            ...withConfig(current),
+            paths: ["package.json", "bun.lock", "a/package.json", "a/bun.lock"]
+          });
+
+          const config = written(result, ".audit-fix.yml");
+          expect(config).toContain("# mine\nconventionalCommits: true # on purpose\n");
+          expect(config).toContain("- ./a/bun.lock");
+        });
+
+        it("uses the file's setting for the commit that removes the pipeline", () => {
+          const on = change({
+            ...lockfiles(),
+            configContent: "conventionalCommits: true\n",
+            paths: [],
+            pipelineContent: pipeline
+          });
+          const off = change({
+            ...lockfiles(),
+            configContent: null,
+            paths: [],
+            pipelineContent: pipeline
+          });
+
+          const onMessages = messagesOf(on);
+          const offMessages = messagesOf(off);
+          expect(onMessages).toEqual(["chore(ci): remove the audit-fix pipeline"]);
+          expect(offMessages).toEqual(["Remove the audit-fix pipeline"]);
+        });
+      });
+
+      it("does not change the branch, so flipping the setting never makes a new version", () => {
+        const conventional = change({
+          ...withConfig("conventionalCommits: true\nlockfiles:\n  - ./bun.lock\n")
+        });
+        const plain = change({
+          ...withConfig("conventionalCommits: false\nlockfiles:\n  - ./bun.lock\n")
+        });
+
+        expect(plain.branch).toBe(conventional.branch);
       });
     });
   });

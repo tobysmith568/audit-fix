@@ -192,6 +192,21 @@ const routes: Route[] = [
   },
   {
     method: "GET",
+    pattern: /^\/commits$/,
+    handle: async ({ github, repo, url }) => {
+      const branch = url.searchParams.get("sha") ?? "";
+      const perPage = Number(url.searchParams.get("per_page") ?? "30");
+      const commits = await github.listCommits(repo, branch, perPage);
+      const items = commits.map(commit => ({
+        sha: commit.sha,
+        commit: { message: commit.message },
+        author: commit.authorLogin === null ? null : { login: commit.authorLogin }
+      }));
+      return json(200, items);
+    }
+  },
+  {
+    method: "GET",
     pattern: /^\/commits\/([^/]+)$/,
     handle: async ({ github, repo, params }) => {
       const sha = decodeURIComponent(params[0] ?? "");

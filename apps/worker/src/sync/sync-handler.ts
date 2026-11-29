@@ -12,7 +12,13 @@ import { repoConfigPath } from "../repo-config/repo-config";
 import { syncBranchPrefix } from "../workflow/branch-names";
 import { staggeredCron } from "../workflow/cron";
 import { pipelinePath } from "../workflow/pipeline-path";
-import { decideSync, planSync, type SyncDecision, type SyncHistory } from "./decide-sync";
+import {
+  decideSync,
+  planSync,
+  type RepoFacts,
+  type SyncDecision,
+  type SyncHistory
+} from "./decide-sync";
 import { isSuperseded, supersededTitlePrefix } from "./sync-pr-text";
 
 /*
@@ -34,6 +40,9 @@ export interface SyncDeps {
 
 /** Writing under .github/workflows needs `workflows`, which no token a pipeline can obtain ever includes. */
 const permissions = { contents: "write", pull_requests: "write", workflows: "write" } as const;
+
+/** How many of a repo's latest commits say which style of commit message it uses. */
+const recentCommitCount = 10;
 
 /** The app's installation or the repo is not available to us: nothing to retry, so nothing to throw. */
 const unavailable: readonly number[] = [403, 404, 422];
@@ -68,7 +77,7 @@ export const syncRepo = async (
   const pipeline = await github.getFile(repo, pipelinePath);
   const config = await github.getFile(repo, repoConfigPath);
 
-  const plan = planSync({
+  const facts: RepoFacts = {
     repo,
     archived: settings.archived,
     fork: settings.fork,
@@ -76,8 +85,18 @@ export const syncRepo = async (
     truncated: listing.truncated,
     pipelineContent: pipeline?.content ?? null,
     configContent: config?.content ?? null,
-    render: { brokerUrl: deps.config.publicUrl, cron: staggeredCron(repo) }
-  });
+    render: { brokerUrl: deps.config.publicUrl, cron: staggeredCron(repo) },
+    recentCommits: null
+  };
+  let plan = planSync(facts);
+  if (plan.kind === "needs-commits") {
+    // Only a repo about to get its config file for the first time needs its commits read, so most never pay for it.
+    const recentCommits = await github.listCommits(repo, settings.defaultBranch, recentCommitCount);
+    plan = planSync({ ...facts, recentCommits });
+  }
+  if (plan.kind === "needs-commits") {
+    throw new Error("The plan still needs the repo's commits after they were read");
+  }
   if (plan.kind === "skip") {
     logger.info("sync skipped", { reason: plan.reason });
     return;

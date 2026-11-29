@@ -57,7 +57,9 @@ describe("the propose job against the Worker", () => {
       const allSucceed = targets.map((): "success" => "success");
 
       /** One run's world: the Worker, a repo with a bare remote, and a config that lists the lockfiles. */
-      const setUp = async (options: { app?: Hono; claims?: Record<string, unknown> } = {}) => {
+      const setUp = async (
+        options: { app?: Hono; claims?: Record<string, unknown>; setting?: string } = {}
+      ) => {
         const services = startRunnerServices();
         const harness = await createAppHarness({ PUBLIC_URL: services.url });
         harness.github.repo("me/app");
@@ -75,7 +77,7 @@ describe("the propose job against the Worker", () => {
           }
         }
         const list = scenario.lockfiles.map(path => `  - ./${path}`).join("\n");
-        files[".audit-fix.yml"] = `lockfiles:\n${list}\n`;
+        files[".audit-fix.yml"] = `${options.setting ?? ""}lockfiles:\n${list}\n`;
         const repo = await createRepoDirectory(files);
         const scratchRoot = tmpdir();
         const scratchPrefix = join(scratchRoot, "audit-fix-flow-");
@@ -97,7 +99,7 @@ describe("the propose job against the Worker", () => {
       type World = Awaited<ReturnType<typeof setUp>>;
 
       /** One lockfile of one manager, as the plan job lists it for that manager's matrix. */
-      type Leg = { manager: string; prefix: string; key: string };
+      type Leg = { manager: string; prefix: string; key: string; title: string };
       interface Planned {
         outputs: Record<string, string>;
         legs: Leg[];
@@ -148,7 +150,7 @@ describe("the propose job against the Worker", () => {
           job: `${leg.manager}-fix`,
           repo: world.repo.path,
           artifactsDir: world.artifactsDir,
-          matrix: { prefix: leg.prefix, key: leg.key },
+          matrix: { prefix: leg.prefix, key: leg.key, title: leg.title },
           needs: { plan: { outputs: planned.outputs } },
           shims
         });
@@ -163,7 +165,7 @@ describe("the propose job against the Worker", () => {
           job: `${leg.manager}-propose`,
           repo: world.repo.path,
           artifactsDir: world.artifactsDir,
-          matrix: { prefix: leg.prefix, key: leg.key },
+          matrix: { prefix: leg.prefix, key: leg.key, title: leg.title },
           needs: { plan: { outputs: planned.outputs } },
           shims: { git: pushRedirectingGit },
           env: {
@@ -275,8 +277,32 @@ describe("the propose job against the Worker", () => {
             expect(author).toBe(
               "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
             );
-            expect(subject).toBe(`fix(deps): audit fix ${lockfile}`);
+            expect(subject).toBe(`Audit fix ${lockfile}`);
             expect(lock).toBe("# lock v1\n# fixed\n");
+          }
+        });
+
+        it("writes conventional commit subjects when the config asks for them", async () => {
+          const world = await setUp({ setting: "conventionalCommits: true\n" });
+
+          await runPipeline(world);
+
+          for (const target of targets) {
+            const branch = `chore/audit-fix/${targetKey(target)}`;
+            const subject = await gitLine(["log", "-1", "--format=%s", branch], world.remote);
+            expect(subject).toBe(`fix(deps): audit fix ${lockfilePath(target)}`);
+          }
+        });
+
+        it("writes plain commit subjects when the config turns them off", async () => {
+          const world = await setUp({ setting: "conventionalCommits: false\n" });
+
+          await runPipeline(world);
+
+          for (const target of targets) {
+            const branch = `chore/audit-fix/${targetKey(target)}`;
+            const subject = await gitLine(["log", "-1", "--format=%s", branch], world.remote);
+            expect(subject).toBe(`Audit fix ${lockfilePath(target)}`);
           }
         });
 

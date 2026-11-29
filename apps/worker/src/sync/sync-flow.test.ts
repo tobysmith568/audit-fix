@@ -226,6 +226,128 @@ describe("keeping a repo's pipeline up to date", () => {
     });
   });
 
+  describe("the style of commit messages", () => {
+    const people = (...messages: string[]) => {
+      return messages.map(message => ({ message, authorLogin: "alice" }));
+    };
+    const conventionalHistory = people("feat: a", "fix: b", "chore: c", "docs: d");
+    const plainHistory = people("Add a", "Fix b", "Tidy c", "Update d");
+
+    const messagesOn = async (harness: AppHarness, branch: string | undefined) => {
+      const commits = await harness.github.listCommits(repoName, branch ?? "", 5);
+      return commits.map(commit => commit.message);
+    };
+
+    it("writes conventionalCommits: true and conventional commits for a repo whose commits are conventional", async () => {
+      const harness = await setUp();
+      harness.github.seedCommits(repoName, conventionalHistory);
+
+      await addLockfile(harness, bun.lockfile);
+
+      const [pr] = syncPullRequests(harness);
+      const config = configOf(harness, pr?.headRef);
+      expect(config).toContain("conventionalCommits: true");
+      const messages = await messagesOn(harness, pr?.headRef);
+      const newest = messages.slice(0, 2);
+      expect(newest).toEqual([
+        "chore(ci): list the lockfiles audit-fix fixes",
+        "chore(ci): add the audit-fix pipeline"
+      ]);
+    });
+
+    it("writes conventionalCommits: false and plain commits for a repo whose commits are plain", async () => {
+      const harness = await setUp();
+      harness.github.seedCommits(repoName, plainHistory);
+
+      await addLockfile(harness, bun.lockfile);
+
+      const [pr] = syncPullRequests(harness);
+      const config = configOf(harness, pr?.headRef);
+      expect(config).toContain("conventionalCommits: false");
+      const messages = await messagesOn(harness, pr?.headRef);
+      const newest = messages.slice(0, 2);
+      expect(newest).toEqual(["List the lockfiles audit-fix fixes", "Add the audit-fix pipeline"]);
+    });
+
+    it("writes false for a repo with too little history to tell", async () => {
+      const harness = await setUp();
+
+      await addLockfile(harness, bun.lockfile);
+
+      const [pr] = syncPullRequests(harness);
+      const config = configOf(harness, pr?.headRef);
+      expect(config).toContain("conventionalCommits: false");
+    });
+
+    it("ignores commits by bots, audit-fix's own among them", async () => {
+      const harness = await setUp();
+      const bots = ["chore(deps): a", "chore(deps): b", "chore(deps): c", "chore(deps): d"];
+      const botCommits = bots.map(message => ({ message, authorLogin: "dependabot[bot]" }));
+      harness.github.seedCommits(repoName, botCommits);
+
+      await addLockfile(harness, bun.lockfile);
+
+      const [pr] = syncPullRequests(harness);
+      const config = configOf(harness, pr?.headRef);
+      expect(config).toContain("conventionalCommits: false");
+    });
+
+    it("reads the commits once, and only for a repo about to get its config", async () => {
+      const harness = await setUp({ files: { "package.json": "{}", [bun.lockfile]: "lock" } });
+      await harness.queue.send({ kind: "sync-repo", repo: repoName, installationId: 1001 });
+      await harness.runQueue();
+      const reads = harness.github.callsTo("listCommits");
+
+      expect(reads).toHaveLength(1);
+      expect(reads[0]?.args).toEqual([repoName, "main", 10]);
+    });
+
+    it("does not read the commits for a repo that is already in order, or has a config", async () => {
+      const harness = await setUp({ files: { "package.json": "{}", [bun.lockfile]: "lock" } });
+      putInOrder(harness, [bun.lockfile]);
+      await harness.queue.send({ kind: "sync-repo", repo: repoName, installationId: 1001 });
+      await harness.runQueue();
+
+      const reads = harness.github.callsTo("listCommits");
+      expect(reads).toHaveLength(0);
+    });
+
+    it("leaves the person's setting alone, and follows it, when a lockfile is added later", async () => {
+      const harness = await setUp({ files: { "package.json": "{}", [bun.lockfile]: "lock" } });
+      harness.github.seedCommits(repoName, conventionalHistory);
+      const config = `# plain, please\nconventionalCommits: false\n${configListing(bun.lockfile)}`;
+      harness.github.seedFiles(repoName, {
+        [pipelinePath]: generated(harness),
+        ".audit-fix.yml": config
+      });
+
+      const added = { "apps/web/package.json": "{}", [`apps/web/${bun.lockfile}`]: "lock" };
+      harness.github.seedFiles(repoName, added);
+      await pushToMain(harness, { files: { added: Object.keys(added) } });
+
+      const [pr] = syncPullRequests(harness);
+      const edited = configOf(harness, pr?.headRef);
+      expect(edited).toContain("# plain, please\nconventionalCommits: false\n");
+      const messages = await messagesOn(harness, pr?.headRef);
+      expect(messages[0]).toBe("Update the lockfiles audit-fix fixes");
+    });
+
+    it("leaves the same pull request and config when the same repo is synced twice", async () => {
+      const harness = await setUp();
+      harness.github.seedCommits(repoName, plainHistory);
+
+      await addLockfile(harness, bun.lockfile, "delivery-1");
+      const [first] = syncPullRequests(harness);
+      const configAfterFirst = configOf(harness, first?.headRef);
+      await harness.queue.send({ kind: "sync-repo", repo: repoName, installationId: 1001 });
+      await harness.runQueue();
+
+      expectSyncPrs(harness, 1);
+      const configAfterSecond = configOf(harness, first?.headRef);
+      expect(configAfterSecond).toBe(configAfterFirst);
+    });
+  });
+
   describe("lockfiles at any depth", () => {
     const nested = "apps/web";
     const nestedFiles = (directory: string, lockfile: string): Record<string, string> => ({

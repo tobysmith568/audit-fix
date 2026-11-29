@@ -414,6 +414,74 @@ export const defineInstallationGitHubContract = (makeWorld: () => Promise<Contra
       });
     });
 
+    describe("listCommits", () => {
+      const addCommits = async (branch: string, messages: string[]): Promise<void> => {
+        for (const [index, message] of messages.entries()) {
+          await github.putFile(repo, {
+            path: `${branch}-${index}.txt`,
+            content: message,
+            message,
+            branch
+          });
+        }
+      };
+
+      it("lists the newest commits first, with their messages", async () => {
+        await seed.repo(repo);
+        await addCommits("main", ["first", "second", "third"]);
+
+        const commits = await github.listCommits(repo, "main", 10);
+
+        const messages = commits.map(commit => commit.message);
+        expect(messages).toEqual(["third", "second", "first", "Initial commit"]);
+      });
+
+      it("returns no more than the limit, keeping the newest", async () => {
+        await seed.repo(repo);
+        await addCommits("main", ["first", "second", "third"]);
+
+        const commits = await github.listCommits(repo, "main", 2);
+
+        const messages = commits.map(commit => commit.message);
+        expect(messages).toEqual(["third", "second"]);
+      });
+
+      it("lists the commits of the branch asked for", async () => {
+        await seed.repo(repo);
+        await addCommits("main", ["on main"]);
+        await seed.branch(repo, "feature");
+        await addCommits("feature", ["on feature"]);
+
+        const commits = await github.listCommits(repo, "feature", 1);
+
+        const messages = commits.map(commit => commit.message);
+        expect(messages).toEqual(["on feature"]);
+      });
+
+      it("says who wrote a commit, and gives its SHA", async () => {
+        await seed.repo(repo);
+        const { commitSha } = await github.putFile(repo, {
+          path: "a.txt",
+          content: "x",
+          message: "add a.txt",
+          branch: "main"
+        });
+
+        const [newest] = await github.listCommits(repo, "main", 1);
+
+        expect(newest?.sha).toBe(commitSha);
+        expect(newest?.authorLogin).toBe(seed.botLogin);
+      });
+
+      it("rejects for a branch that does not exist", async () => {
+        await seed.repo(repo);
+
+        const attempt = github.listCommits(repo, "never-existed", 10);
+
+        await expect(attempt).rejects.toBeInstanceOf(GitHubError);
+      });
+    });
+
     describe("createPullRequest", () => {
       it("opens a pull request authored by the app", async () => {
         await seed.repo(repo);

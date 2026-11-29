@@ -11,10 +11,16 @@ import { repoConfigPath } from "../repo-config/repo-config";
  * It runs no repo code: the config is only ever parsed, by yq.
  */
 
+/** What a commit message and pull request title for a fix begin with; the lockfile's path follows. */
+export const conventionalStart = "fix(deps): audit fix";
+export const plainStart = "Audit fix";
+
 export const planStep = (managers: readonly PackageManager[]): Step => {
   const intro = [
     `lockfiles=$(yq --exit-status '.lockfiles' ${repoConfigPath})`,
-    `paths=$(yq 'map(sub("^\\./", "")) | unique' <<< "\${lockfiles}")`
+    `paths=$(yq 'map(sub("^\\./", "")) | unique' <<< "\${lockfiles}")`,
+    // Only a setting of exactly true asks for conventional commits: a missing one, or anything else, is plain.
+    `title_start=$(yq 'if .conventionalCommits == true then "${conventionalStart}" else "${plainStart}" end' ${repoConfigPath})`
   ];
   const outputs = managers.flatMap(manager => forManager(manager));
 
@@ -28,7 +34,7 @@ const forManager = (manager: PackageManager): string[] => {
   return [
     "",
     `${id}_paths=$(yq 'map(select(test("(^|/)${pattern}$")))' <<< "\${paths}")`,
-    `${id}_matrix=$(yq --output-format=json --indent=0 'map({"prefix": sub("${pattern}$", ""), "key": sub("[^A-Za-z0-9]+", "-")})' <<< "\${${id}_paths}")`,
+    `${id}_matrix=$(TITLE_START="\${title_start}" yq --output-format=json --indent=0 'map({"prefix": sub("${pattern}$", ""), "key": sub("[^A-Za-z0-9]+", "-"), "title": strenv(TITLE_START) + " " + .})' <<< "\${${id}_paths}")`,
     `echo "${id}=\${${id}_matrix}" >> "$GITHUB_OUTPUT"`
   ];
 };

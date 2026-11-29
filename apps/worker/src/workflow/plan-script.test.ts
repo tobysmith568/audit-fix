@@ -24,7 +24,7 @@ describe("the generated plan step", () => {
     }
   });
 
-  type Entry = { prefix: string; key: string };
+  type Entry = { prefix: string; key: string; title: string };
 
   const plan = async (config: string | null): Promise<JobResult> => {
     const files: Record<string, string> = { "README.md": "x" };
@@ -60,10 +60,16 @@ describe("the generated plan step", () => {
     const bunList = listOf(result, "bun");
     const npmList = listOf(result, "npm");
     expect(bunList).toEqual([
-      { prefix: "", key: "bun-lock" },
-      { prefix: "apps/web/", key: "apps-web-bun-lock" }
+      { prefix: "", key: "bun-lock", title: "Audit fix bun.lock" },
+      { prefix: "apps/web/", key: "apps-web-bun-lock", title: "Audit fix apps/web/bun.lock" }
     ]);
-    expect(npmList).toEqual([{ prefix: "tools/", key: "tools-package-lock-json" }]);
+    expect(npmList).toEqual([
+      {
+        prefix: "tools/",
+        key: "tools-package-lock-json",
+        title: "Audit fix tools/package-lock.json"
+      }
+    ]);
   });
 
   it("leaves out what is not a lockfile of a manager it knows, without failing", async () => {
@@ -80,7 +86,7 @@ describe("the generated plan step", () => {
     expect(result.conclusion).toBe("success");
     const bunList = listOf(result, "bun");
     const npmList = listOf(result, "npm");
-    expect(bunList).toEqual([{ prefix: "", key: "bun-lock" }]);
+    expect(bunList).toEqual([{ prefix: "", key: "bun-lock", title: "Audit fix bun.lock" }]);
     expect(npmList).toEqual([]);
   });
 
@@ -91,8 +97,8 @@ describe("the generated plan step", () => {
 
     const bunList = listOf(result, "bun");
     expect(bunList).toEqual([
-      { prefix: "", key: "bun-lock" },
-      { prefix: "apps/web/", key: "apps-web-bun-lock" }
+      { prefix: "", key: "bun-lock", title: "Audit fix bun.lock" },
+      { prefix: "apps/web/", key: "apps-web-bun-lock", title: "Audit fix apps/web/bun.lock" }
     ]);
   });
 
@@ -101,6 +107,70 @@ describe("the generated plan step", () => {
 
     expect(result.outputs["bun"]).toBe("[]");
     expect(result.outputs["npm"]).toBe("[]");
+  });
+
+  describe("the title of each fix, which is also its commit message", () => {
+    const titlesOf = (result: JobResult): string[] => {
+      const bunList = listOf(result, "bun");
+      const npmList = listOf(result, "npm");
+      return [...bunList, ...npmList].map(entry => entry.title);
+    };
+    const lockfiles = "lockfiles:\n  - ./bun.lock\n  - ./apps/web/package-lock.json\n";
+    const conventional = [
+      "fix(deps): audit fix bun.lock",
+      "fix(deps): audit fix apps/web/package-lock.json"
+    ];
+    const plain = ["Audit fix bun.lock", "Audit fix apps/web/package-lock.json"];
+
+    it("is conventional when the config says conventionalCommits: true", async () => {
+      const result = await plan(`conventionalCommits: true\n${lockfiles}`);
+
+      const titles = titlesOf(result);
+      expect(titles).toEqual(conventional);
+    });
+
+    it("is plain when the config says conventionalCommits: false", async () => {
+      const result = await plan(`conventionalCommits: false\n${lockfiles}`);
+
+      const titles = titlesOf(result);
+      expect(titles).toEqual(plain);
+    });
+
+    it("is plain when the config does not say, or says nothing, or says something else", async () => {
+      const missing = await plan(lockfiles);
+      const empty = await plan(`conventionalCommits:\n${lockfiles}`);
+      const odd = await plan(`conventionalCommits: maybe\n${lockfiles}`);
+      const number = await plan(`conventionalCommits: 1\n${lockfiles}`);
+
+      const missingTitles = titlesOf(missing);
+      const emptyTitles = titlesOf(empty);
+      const oddTitles = titlesOf(odd);
+      const numberTitles = titlesOf(number);
+      expect(missingTitles).toEqual(plain);
+      expect(emptyTitles).toEqual(plain);
+      expect(oddTitles).toEqual(plain);
+      expect(numberTitles).toEqual(plain);
+    });
+
+    it("reads the setting wherever it is in the file, and next to comments", async () => {
+      const result = await plan(`${lockfiles}# on purpose\nconventionalCommits: true # yes\n`);
+
+      const titles = titlesOf(result);
+      expect(titles).toEqual(conventional);
+    });
+
+    it("does not let the setting change which lockfiles are listed", async () => {
+      const on = await plan(`conventionalCommits: true\n${lockfiles}`);
+      const off = await plan(`conventionalCommits: false\n${lockfiles}`);
+
+      const paths = (result: JobResult) => {
+        const list = [...listOf(result, "bun"), ...listOf(result, "npm")];
+        return list.map(entry => `${entry.prefix}|${entry.key}`);
+      };
+      const onPaths = paths(on);
+      const offPaths = paths(off);
+      expect(onPaths).toEqual(offPaths);
+    });
   });
 
   describe("fails, rather than carrying on with something it does not understand", () => {
@@ -163,7 +233,8 @@ describe("the generated plan step", () => {
       const prefix = target.directory === "" ? "" : `${target.directory}/`;
       const key = targetKey(target);
       const list = listOf(result, target.manager.id);
-      expect(list).toEqual([{ prefix, key }]);
+      const named = list.map(entry => ({ prefix: entry.prefix, key: entry.key }));
+      expect(named).toEqual([{ prefix, key }]);
     });
   });
 });
