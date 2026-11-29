@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { npm } from "./npm";
+import { tolerateExit } from "./tolerate-exit";
 
 describe("npm", () => {
   it("is identified by package-lock.json", () => {
@@ -29,7 +30,7 @@ describe("npm", () => {
     const steps = npm.fixSteps();
 
     expect(steps).toEqual([
-      { name: "Run npm audit fix", run: "npm audit fix --ignore-scripts", continueOnError: true }
+      { name: "Run npm audit fix", run: tolerateExit("npm audit fix --ignore-scripts") }
     ]);
   });
 });

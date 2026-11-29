@@ -13,7 +13,6 @@ export interface Step {
   /** A shell script. Runs under bash with `-e` and `pipefail`. */
   run?: string;
   env?: Record<string, string>;
-  continueOnError?: boolean;
 }
 
 /**
@@ -35,7 +34,7 @@ export interface PackageManager {
   /** Installs the repo's dependencies exactly as locked. Must not run lifecycle scripts. */
   installSteps(): Step[];
   /**
-   * Runs the manager's audit fix. These steps must tolerate a non-zero exit, because a fix that leaves some
+   * Runs the manager's audit fix. These steps must tolerate a non-zero exit (see `tolerateExit`), because a fix that leaves some
    * advisories unfixable still counts as a normal outcome; whether anything changed is decided by the diff.
    */
   fixSteps(): Step[];

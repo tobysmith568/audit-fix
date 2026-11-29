@@ -1,4 +1,5 @@
 import type { PackageManager } from "./package-manager";
+import { tolerateExit } from "./tolerate-exit";
 
 export const bun: PackageManager = {
   id: "bun",
@@ -12,5 +13,5 @@ export const bun: PackageManager = {
   ],
 
   // `bun audit fix` exits 1 when advisories remain after fixing (including when it could fix none).
-  fixSteps: () => [{ name: "Run bun audit fix", run: "bun audit fix", continueOnError: true }]
+  fixSteps: () => [{ name: "Run bun audit fix", run: tolerateExit("bun audit fix") }]
 };

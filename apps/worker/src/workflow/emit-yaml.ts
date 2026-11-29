@@ -41,9 +41,6 @@ export const emitStep = (step: PipelineStep, resolvePin: ResolvePin): string[] =
   if (step.env !== undefined) {
     lines.push(...emitMapping("env", step.env));
   }
-  if (step.continueOnError === true) {
-    lines.push("continue-on-error: true");
-  }
 
   return lines.map((line, index) => {
     if (line === "") {

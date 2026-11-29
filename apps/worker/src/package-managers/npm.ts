@@ -1,4 +1,5 @@
 import type { PackageManager } from "./package-manager";
+import { tolerateExit } from "./tolerate-exit";
 
 export const npm: PackageManager = {
   id: "npm",
@@ -12,6 +13,6 @@ export const npm: PackageManager = {
   installSteps: () => [{ name: "Install dependencies", run: "npm ci --ignore-scripts" }],
 
   fixSteps: () => [
-    { name: "Run npm audit fix", run: "npm audit fix --ignore-scripts", continueOnError: true }
+    { name: "Run npm audit fix", run: tolerateExit("npm audit fix --ignore-scripts") }
   ]
 };

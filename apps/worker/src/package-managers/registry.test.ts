@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { findPackageManager, managerOfLockfile, packageManagers } from "./registry";
 
 describe("package manager registry", () => {
@@ -33,12 +36,28 @@ describe("package manager registry", () => {
       }
     });
 
-    it("tolerates a non-zero exit from every fix step", () => {
+    it("tolerates a non-zero exit from every fix step, without the step failing", async () => {
+      const tempRoot = tmpdir();
+      const shimPrefix = join(tempRoot, "audit-fix-shims-");
+      const shimDir = await mkdtemp(shimPrefix);
+      for (const name of ["bun", "npm"]) {
+        const shim = join(shimDir, name);
+        await Bun.write(shim, "#!/bin/sh\nexit 1\n");
+        await chmod(shim, 0o755);
+      }
+
       for (const manager of packageManagers) {
         for (const step of manager.fixSteps()) {
-          expect(step.continueOnError).toBe(true);
+          const process = Bun.spawn(
+            ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", step.run ?? ""],
+            { env: { PATH: `${shimDir}:${Bun.env.PATH}` }, stdout: "ignore", stderr: "ignore" }
+          );
+          const exitCode = await process.exited;
+          expect(exitCode).toBe(0);
         }
       }
+
+      await rm(shimDir, { recursive: true });
     });
 
     it("never lets an install step run lifecycle scripts", () => {

@@ -118,14 +118,6 @@ describe("normaliseWorkflow", () => {
       expect(isDifferent).toBe(true);
     });
 
-    it("notices a removed continue-on-error", () => {
-      const changed = original.replace("        continue-on-error: true\n", "");
-
-      const isDifferent = differs(changed);
-
-      expect(isDifferent).toBe(true);
-    });
-
     it("notices a changed condition", () => {
       const changed = original.replace("if: steps.patch.outputs.changed == 'true'", "if: always()");
 

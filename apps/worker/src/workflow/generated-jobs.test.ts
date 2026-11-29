@@ -86,10 +86,12 @@ describe("generated jobs, run against shimmed package managers", () => {
             });
 
             const fixStatus = statusOf(result, fixStepName);
+            const fixStep = result.steps.find(step => step.name === fixStepName);
             const patch = await readWorkspaceFile(result, "audit-fix.patch");
             const uploaded = await readArtifact(world, patchArtifact);
             expect(result.conclusion).toBe("success");
-            expect(fixStatus).toBe("ignored-failure");
+            expect(fixStatus).toBe("success");
+            expect(fixStep?.stdout).toContain("::notice::");
             expect(patch).toContain(`+# fixed`);
             expect(patch).toContain(lockfile);
             expect(uploaded).toBe(patch);

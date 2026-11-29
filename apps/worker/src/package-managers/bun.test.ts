@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { bun } from "./bun";
+import { tolerateExit } from "./tolerate-exit";
 
 describe("bun", () => {
   it("is identified by bun.lock", () => {
@@ -31,8 +32,6 @@ describe("bun", () => {
   it("runs bun audit fix, tolerating the non-zero exit it uses when advisories remain", () => {
     const steps = bun.fixSteps();
 
-    expect(steps).toEqual([
-      { name: "Run bun audit fix", run: "bun audit fix", continueOnError: true }
-    ]);
+    expect(steps).toEqual([{ name: "Run bun audit fix", run: tolerateExit("bun audit fix") }]);
   });
 });

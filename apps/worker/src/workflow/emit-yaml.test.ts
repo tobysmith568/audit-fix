@@ -32,8 +32,7 @@ describe("emit-yaml", () => {
         uses: "actions/checkout",
         with: { "persist-credentials": false, path: "src" },
         run: "echo hi",
-        env: { TOKEN: "${{ steps.token.outputs.token }}" },
-        continueOnError: true
+        env: { TOKEN: "${{ steps.token.outputs.token }}" }
       };
 
       const lines = emitStep(step, resolvePin);
@@ -48,8 +47,7 @@ describe("emit-yaml", () => {
         "    path: src",
         "  run: echo hi",
         "  env:",
-        "    TOKEN: ${{ steps.token.outputs.token }}",
-        "  continue-on-error: true"
+        "    TOKEN: ${{ steps.token.outputs.token }}"
       ]);
     });
 
