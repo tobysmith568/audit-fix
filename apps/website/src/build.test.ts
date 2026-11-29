@@ -9,6 +9,7 @@ import { servedPathname } from "./lib/seo";
  * Reads the built site and checks what search engines and link previews depend on, page by page. It needs the site
  * to have been built first, which turbo does before running tests.
  */
+
 describe("the built site", () => {
   const dist = join(import.meta.dir, "..", "dist");
 
@@ -98,6 +99,14 @@ describe("the built site", () => {
     }
 
     expect(problems).toEqual([]);
+  });
+
+  it("puts the same build number on every page", async () => {
+    const pages = await readPages();
+
+    const builds = pages.map(page => tag(page.html, /<meta name="build-number" content="([^"]*)"/));
+    expect(builds[0]).toBeTruthy();
+    expect(new Set(builds).size).toBe(1);
   });
 
   it("keeps only the 404 out of search results", async () => {

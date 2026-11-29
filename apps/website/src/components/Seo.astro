@@ -1,7 +1,7 @@
 ---
 // Every <head> tag that is not a stylesheet, a font preload or the viewport: the title, the description, the
 // canonical address, the icons, the social card and the structured data.
-import { siteDescription, siteName, siteUrl } from "../consts";
+import { buildNumber, siteDescription, siteName, siteUrl } from "../consts";
 import { decorateTitle, servedPathname } from "../lib/seo";
 
 interface Props {
@@ -37,6 +37,7 @@ const jsonLd = structuredData.map(data => JSON.stringify(data).replace(/</g, "\\
 <meta name="description" content={description} />
 <link rel="canonical" href={canonical} />
 <meta name="generator" content={Astro.generator} />
+<meta name="build-number" content={buildNumber} />
 {noIndex && <meta name="robots" content="noindex" />}
 
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

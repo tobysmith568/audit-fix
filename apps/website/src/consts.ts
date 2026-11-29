@@ -2,6 +2,10 @@ export const siteName = "audit-fix";
 export const siteUrl = "https://audit-fix.tobythe.dev";
 export const repoUrl = "https://github.com/tobysmith568/audit-fix";
 
+// Which build of the site this is. The deployment passes its own build number, and every page carries it in a
+// meta tag, so that a check after deploying can tell that what is served is the build that was deployed.
+export const buildNumber = process.env["BUILD_NUMBER"] ?? "dev";
+
 // What search results and social cards show for the site as a whole.
 export const siteTitle = "audit-fix: automatic npm and bun audit fix pull requests";
 export const siteDescription =

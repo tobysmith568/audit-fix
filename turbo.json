@@ -33,6 +33,17 @@
     "@audit-fix/website#test": {
       "dependsOn": ["build"],
       "outputs": []
+    },
+    "@audit-fix/website#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "env": ["BUILD_NUMBER"]
+    },
+    "e2e": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": ["CI"]
     }
   }
 }

@@ -36,6 +36,7 @@ A bun workspace, run with turborepo.
 | -------------------------- | -------------------------------------------------------------------------------------------- |
 | `bun run test`             | Every unit, handler, flow and contract test, in every app. No network, no secrets.           |
 | `bun run check`            | Typecheck, lint, tests and build, then format check and workflow lint. CI also runs `smoke`. |
+| `bun run e2e`              | Playwright tests of the website in a browser, with an accessibility check on every page.     |
 | `bun run smoke`            | Boots the real Worker in workerd with `wrangler dev` and exercises it.                       |
 | `bun run build`            | Bundles the Worker the way a deploy does, without deploying, and builds the website.         |
 | `bun run dev`              | Serves the website with live reload.                                                         |

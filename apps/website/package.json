@@ -8,8 +8,10 @@
     "preview": "astro preview",
     "typecheck": "astro check",
     "lint": "eslint . --max-warnings 0",
-    "test": "bun test",
-    "brand": "bun scripts/generate-brand-assets.ts"
+    "test": "bun test src",
+    "brand": "bun scripts/generate-brand-assets.ts",
+    "e2e": "playwright test",
+    "smoke:deployment": "playwright test --config playwright.smoke.config.ts"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.1",
@@ -20,11 +22,14 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@axe-core/playwright": "^4.14.1",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/schibsted-grotesk": "^5.3.0",
+    "@playwright/test": "^1.65.1",
     "@resvg/resvg-js": "^2.6.2",
     "@types/bun": "^1.4.5",
     "@typescript-eslint/parser": "^8.74.0",
+    "eslint-plugin-playwright": "^2.12.2",
     "satori": "^0.63.2"
   }
 }

@@ -16,6 +16,7 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "smoke": "turbo run smoke",
+    "e2e": "turbo run e2e",
     "test:integration": "turbo run test:integration",
     "lint:workflows": "mise exec -- actionlint .github/workflows/*.yml apps/worker/src/workflow/goldens/*.yml",
     "format": "prettier --write .",

@@ -6,3 +6,5 @@ node_modules
 dist
 bun.lock
 mise.lock
+test-results
+playwright-report

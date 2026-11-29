@@ -3,6 +3,15 @@
   "compilerOptions": {
     "types": ["bun"]
   },
-  "include": [".astro/types.d.ts", "src", "scripts", "astro.config.ts"],
-  "exclude": ["dist"]
+  "include": [
+    ".astro/types.d.ts",
+    "src",
+    "scripts",
+    "e2e",
+    "smoke",
+    "astro.config.ts",
+    "playwright.config.ts",
+    "playwright.smoke.config.ts"
+  ],
+  "exclude": ["dist", "test-results", "playwright-report"]
 }

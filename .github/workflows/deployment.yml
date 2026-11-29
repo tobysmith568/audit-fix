@@ -21,10 +21,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  calculate:
+    name: Calculate Variables
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    outputs:
+      build-number: ${{ steps.build-number.outputs.value }}
+
+    steps:
+      - name: Calculate the build number
+        id: build-number
+        run: '"value=${{ github.run_number }}-${{ github.run_attempt }}" >> $env:GITHUB_OUTPUT'
+
   website-build:
     name: Website Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    needs:
+      - calculate
 
     steps:
       - name: Checkout
@@ -37,6 +52,8 @@ jobs:
 
       - name: Build the website
         run: bunx turbo run build --filter=@audit-fix/website
+        env:
+          BUILD_NUMBER: ${{ needs.calculate.outputs.build-number }}
 
       - name: Configure Pages
         uses: actions/configure-pages@v6
@@ -57,7 +74,38 @@ jobs:
       name: Website
       url: ${{ steps.deployment.outputs.page_url }}
 
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+  website-smoke:
+    name: Website Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs:
+      - calculate
+      - website-deploy
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Install the browser
+        working-directory: apps/website
+        run: bunx playwright install --with-deps chromium
+
+      - name: Smoke test the website
+        working-directory: apps/website
+        run: bun run smoke:deployment
+        env:
+          SITE_URL: ${{ needs.website-deploy.outputs.url }}
+          BUILD_NUMBER: ${{ needs.calculate.outputs.build-number }}

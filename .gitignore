@@ -6,3 +6,5 @@ dist/
 .astro/
 *.log
 *.pem
+test-results/
+playwright-report/
